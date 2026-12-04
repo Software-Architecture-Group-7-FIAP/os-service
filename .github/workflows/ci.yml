@@ -11,6 +11,6 @@ permissions:
 
 jobs:
   ci:
-    uses: Software-Architecture-Group-7-FIAP/.github/.github/workflows/python-service-ci.yml@feat/python-service-ci
+    uses: Software-Architecture-Group-7-FIAP/.github/.github/workflows/python-service-ci.yml@main
     with:
       image-name: os-service
