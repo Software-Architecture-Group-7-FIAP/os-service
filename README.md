@@ -77,6 +77,16 @@ curl http://localhost:8080/local/os-service/health/ready
 
 As tarefas fixam `--context k3d-auto-shop`, então nunca atingem outro cluster configurado no `kubectl`.
 
+## Infra (Terraform)
+
+`infra/terraform` provisiona o banco do serviço (state `os-service/fase4/infra.tfstate`), lendo o contrato `/auto-shop/platform/*` do `k8s-infra`:
+
+- **Aurora PostgreSQL 16 Serverless v2**: 0 a 1 ACU, pausa após 5 min sem conexão (computação a custo zero quando pausado). Um cluster para `hml` e `prod`; cada ambiente tem banco e usuário próprios, criados pelo bootstrap da aplicação.
+- Subnet group nas subnets privadas da plataforma; SG liberando 5432 só para os nós do k3s.
+- Segredos em SSM SecureString (`/auto-shop/os-service/<ambiente>/{db-password,jwt-secret,internal-token,admin-password}` e `db/master-password`), lidos pelos pods via role da EC2. Policy anexada à role do nó permite ler só `/auto-shop/os-service/*`.
+
+Aplicação manual (CloudShell): `terraform -chdir=infra/terraform init && terraform -chdir=infra/terraform apply`.
+
 ## Endpoints
 
 | Método | Caminho | Descrição |
