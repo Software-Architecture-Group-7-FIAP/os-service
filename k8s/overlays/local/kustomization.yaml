@@ -5,14 +5,41 @@ resources:
   - namespace.yaml
   - ../../base
   - ingress.yaml
+  - postgres.yaml
 configMapGenerator:
   - name: os-service-config
     literals:
       - UVICORN_ROOT_PATH=/local/os-service
+      - OS_ENVIRONMENT=local
     options:
       labels:
         app.kubernetes.io/name: os-service
         app.kubernetes.io/part-of: auto-shop
+# Valores descartaveis, so do cluster local (k3d): nao protegem nada real.
+# Na nuvem tudo vem do SSM (overlays hml/prod).
+secretGenerator:
+  - name: os-postgres
+    envs:
+      - local.env
+    options:
+      labels:
+        app.kubernetes.io/name: os-postgres
+        app.kubernetes.io/part-of: auto-shop
+patches:
+  - target:
+      kind: Deployment
+      name: os-service
+    patch: |-
+      - op: add
+        path: /spec/template/spec/initContainers/0/envFrom/-
+        value:
+          secretRef:
+            name: os-postgres
+      - op: add
+        path: /spec/template/spec/containers/0/envFrom/-
+        value:
+          secretRef:
+            name: os-postgres
 images:
   - name: os-service
     newName: os-service
