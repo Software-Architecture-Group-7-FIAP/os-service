@@ -5,10 +5,21 @@ resources:
   - namespace.yaml
   - ../../base
   - ingress.yaml
+# Segredos: so nomes de parametros SSM; a app le com a role da EC2 (IMDS).
 configMapGenerator:
   - name: os-service-config
     literals:
       - UVICORN_ROOT_PATH=/hml/os-service
+      - OS_ENVIRONMENT=hml
+      - OS_DB_HOST_PARAMETER=/auto-shop/os-service/db/host
+      - OS_DB_NAME=os_hml
+      - OS_DB_USER=os_hml
+      - OS_DB_PASSWORD_PARAMETER=/auto-shop/os-service/hml/db-password
+      - OS_DB_MASTER_USER=os_admin
+      - OS_DB_MASTER_PASSWORD_PARAMETER=/auto-shop/os-service/db/master-password
+      - OS_JWT_SECRET_PARAMETER=/auto-shop/os-service/hml/jwt-secret
+      - OS_INTERNAL_TOKEN_PARAMETER=/auto-shop/os-service/hml/internal-token
+      - OS_ADMIN_PASSWORD_PARAMETER=/auto-shop/os-service/hml/admin-password
     options:
       labels:
         app.kubernetes.io/name: os-service
