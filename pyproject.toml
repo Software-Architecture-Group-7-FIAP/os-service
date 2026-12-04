@@ -73,6 +73,7 @@ cmd = "kubectl --context k3d-auto-shop -n auto-shop-local delete deployment,serv
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 addopts = "--cov=os_service --cov-branch --cov-report=term-missing --cov-report=xml --cov-fail-under=80"
 
 [tool.ruff]
