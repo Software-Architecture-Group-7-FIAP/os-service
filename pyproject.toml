@@ -9,6 +9,15 @@ dependencies = [
     "uvicorn[standard]>=0.32",
     # fastapi 0.165 passa `version` posicional para get_logger; 1.46 tornou keyword-only.
     "opentelemetry-api<1.46",
+    "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.2",
+    "alembic>=1.14",
+    "pydantic-settings>=2.6",
+    "boto3>=1.35",
+    "pyjwt>=2.10",
+    "bcrypt>=4.2",
+    "validate-docbr>=1.10",
+    "email-validator>=2.2",
 ]
 
 [dependency-groups]
