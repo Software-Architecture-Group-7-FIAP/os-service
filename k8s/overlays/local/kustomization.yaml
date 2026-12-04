@@ -4,6 +4,15 @@ namespace: auto-shop-local
 resources:
   - namespace.yaml
   - ../../base
+  - ingress.yaml
+configMapGenerator:
+  - name: os-service-config
+    literals:
+      - UVICORN_ROOT_PATH=/local/os-service
+    options:
+      labels:
+        app.kubernetes.io/name: os-service
+        app.kubernetes.io/part-of: auto-shop
 images:
   - name: os-service
     newName: os-service
