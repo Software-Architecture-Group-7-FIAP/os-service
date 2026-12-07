@@ -1,8 +1,41 @@
 # os-service
 
+[![Quality gate](https://sonarcloud.io/api/project_badges/measure?project=Software-Architecture-Group-7-FIAP_os-service&metric=alert_status)](https://sonarcloud.io/summary/overall?id=Software-Architecture-Group-7-FIAP_os-service) [![Cobertura](https://sonarcloud.io/api/project_badges/measure?project=Software-Architecture-Group-7-FIAP_os-service&metric=coverage)](https://sonarcloud.io/summary/overall?id=Software-Architecture-Group-7-FIAP_os-service)
+
 Microsserviço de **Ordem de Serviço** do sistema da oficina mecânica (Tech Challenge SOAT, Fase 4).
 
 Responsabilidades: clientes, veículos, abertura e status da OS, histórico, login de funcionário e **orquestração da Saga** (abrir OS -> orçamento -> aprovação -> pagamento -> execução).
+
+Visão geral do sistema: [arquitetura da Fase 4](https://github.com/Software-Architecture-Group-7-FIAP/.github/blob/main/docs/arquitetura.md).
+
+## Arquitetura
+
+Hexagonal: o domínio não conhece FastAPI, banco nem filas. Os casos de uso dependem de interfaces (`ports`), e os adaptadores as implementam.
+
+```mermaid
+flowchart LR
+    gw([API Gateway]) --> api
+    lam([lambda-auth]) --> api
+    subgraph svc[os-service]
+        api[api<br/>rotas REST] --> app[application<br/>casos de uso e saga]
+        msg[messaging<br/>consumidor SQS] --> app
+        app --> dom[domain<br/>OS, cliente, veículo, saga]
+        app --> ports{{ports}}
+        ports --> db[db] & disp[dispatcher<br/>outbox] & ec[execution_client]
+    end
+    db --> aurora[(Aurora PostgreSQL)]
+    disp --> cmd[[filas do billing e do execution]]
+    ec -- REST --> exec([execution-service])
+    ev[[fila auto-shop-os]] --> msg
+```
+
+| Pasta (`src/os_service`) | Conteúdo |
+|---|---|
+| `domain` | Entidades imutáveis, regras e transições de status |
+| `application` | Casos de uso, mensagens da saga e interfaces (`ports.py`) |
+| `adapters` | Implementações: banco, filas, cliente do execution-service, JWT |
+| `api` | Rotas, validação de entrada e tradução dos erros |
+| `runtime.py`, `server.py`, `telemetry.py` | Montagem das dependências, partida do container e New Relic |
 
 ## Stack
 
@@ -36,10 +69,17 @@ uv run uvicorn os_service.main:app --reload   # API em http://localhost:8000/doc
 | `uv run poe test` | pytest com cobertura (falha abaixo de 80%) |
 | `uv run poe manifests` | Valida a renderização dos overlays Kustomize |
 | `uv run poe security` | Bandit e pip-audit |
+| `uv run poe openapi` | Atualiza `docs/openapi.json` |
 | `uv run poe check` | lint + formatação + segurança + testes + manifests |
 | `uv run poe cluster-local` | Cria o cluster k3d `auto-shop` (uma vez por máquina) |
 | `uv run poe deploy-local` | Builda a imagem, importa no k3d e aplica `k8s/overlays/local` |
 | `uv run poe undeploy-local` | Remove os recursos do serviço do cluster local |
+
+## Testes e cobertura
+
+`uv run poe test` roda tudo e falha abaixo de 80% de cobertura. A CI repete o teste em todo PR e envia o resultado ao Sonar: [relatório de cobertura](https://sonarcloud.io/component_measures?id=Software-Architecture-Group-7-FIAP_os-service&metric=coverage).
+
+Organização: `tests/unit` (domínio), `tests/api` (rotas), `tests/saga` (orquestrador e mensageria) e `tests/bdd` (fluxo completo em português, `saga.feature`).
 
 ## Imagem Docker
 
@@ -136,6 +176,78 @@ Garantias:
 - **Sem timeout automático**: um timer consultaria o Aurora e impediria a pausa. Pagamento abandonado ou execução que não começa são encerrados pelo admin em `POST /service-orders/{id}/budget/cancel`.
 - **Consumidor numa thread da API**, em vez de outro Deployment: economiza pods no nó único. O banco só é tocado quando chega mensagem.
 
+## Modelo de dados (PostgreSQL)
+
+```mermaid
+erDiagram
+    customers ||--|{ customer_documents : "CPF ou CNPJ"
+    customers ||--o{ vehicles : possui
+    customers ||--o{ service_orders : abre
+    vehicles ||--o{ service_orders : recebe
+    service_orders ||--o{ service_order_status_history : registra
+    service_orders ||--o{ sagas : "uma ativa por vez"
+    customers {
+        int id PK
+        string name
+        string email
+        string status
+    }
+    customer_documents {
+        int id PK
+        int customer_id FK
+        string document UK
+    }
+    vehicles {
+        int id PK
+        int customer_id FK
+        string plate UK
+    }
+    service_orders {
+        int id PK
+        int customer_id FK
+        int vehicle_id FK
+        string status
+        string priority
+        datetime started_at
+        datetime finished_at
+    }
+    service_order_status_history {
+        int id PK
+        int service_order_id FK
+        string from_status
+        string to_status
+        string actor
+        datetime occurred_at
+    }
+    sagas {
+        uuid id PK
+        int service_order_id FK
+        string status
+        string stock
+        bool paid
+        json parts
+    }
+    outbox {
+        int id PK
+        int service_order_id
+        string destination
+        string body
+    }
+    processed_messages {
+        string id PK
+        datetime processed_at
+    }
+    users {
+        int id PK
+        string username UK
+        string role
+    }
+```
+
+O diagrama mostra as colunas principais. `outbox` guarda os comandos ainda não enviados; `processed_messages`, os eventos já aplicados.
+
+Por que PostgreSQL: cliente, veículo, OS e histórico são relacionados e têm integridade garantida por chaves. A OS, a saga e o outbox mudam na mesma transação. Um índice único parcial impede duas sagas ativas na mesma OS. Por que Aurora Serverless v2: é gerenciado e pausa sem uso.
+
 ## Infra (Terraform)
 
 `infra/terraform` provisiona o banco do serviço (state `os-service/fase4/infra.tfstate`), lendo o contrato `/auto-shop/platform/*` do `k8s-infra`:
@@ -150,6 +262,11 @@ Aplicação manual (CloudShell): `terraform -chdir=infra/terraform init && terra
 
 ## Endpoints
 
+Swagger:
+
+- [Sempre disponível](https://petstore.swagger.io/?url=https://raw.githubusercontent.com/Software-Architecture-Group-7-FIAP/os-service/main/docs/openapi.json), só para leitura. Usa o `docs/openapi.json`, e um teste garante que ele acompanha o código.
+- [hml](https://75upbp6sjc.execute-api.us-east-1.amazonaws.com/hml/os-service/docs) e [prod](https://75upbp6sjc.execute-api.us-east-1.amazonaws.com/prod/os-service/docs), com a plataforma ligada.
+
 | Método | Caminho | Descrição |
 |---|---|---|
 | GET | `/health/live` | Liveness |
@@ -157,8 +274,15 @@ Aplicação manual (CloudShell): `terraform -chdir=infra/terraform init && terra
 | GET | `/docs` | Swagger UI |
 | POST | `/auth/login` | Login do funcionário (JWT) |
 | GET | `/customer/service-orders[/{id}]` | OS do próprio cliente (JWT emitido pela `lambda-auth`) |
-| POST, GET | `/customers`, `/vehicles` | Cadastro de clientes e veículos |
+| GET | `/auth/me` | Funcionário do token |
+| POST, GET | `/customers`, `/vehicles` | Cadastrar e listar clientes e veículos |
+| GET, PUT, DELETE | `/customers/{id}`, `/vehicles/{id}` | Detalhar, alterar e remover |
+| POST | `/customers/by-document` | Buscar cliente por CPF ou CNPJ |
+| POST | `/customers/{id}/documents` | Adicionar CPF ou CNPJ |
+| PATCH | `/customers/{id}/status` | Ativar ou inativar |
+| GET | `/customers/{id}/vehicles` | Veículos do cliente |
 | POST, GET | `/service-orders` | Abrir e listar OS |
+| GET | `/service-orders/{id}` | Detalhe e histórico |
 | GET | `/service-orders/metrics/execution-time` | Quantidade de OS finalizadas e tempo médio de execução |
 | PATCH | `/service-orders/{id}/assign-mechanic`, `/priority`, `/status-override` | Gestão da OS (override bloqueado com saga ativa) |
 | POST | `/service-orders/{id}/budget` | Cota e inicia a saga |
@@ -171,8 +295,8 @@ Aplicação manual (CloudShell): `terraform -chdir=infra/terraform init && terra
 
 New Relic em hml e prod (`newrelic.ini`); no k3d o agente não sobe. `python -m os_service.server` lê a license key no SSM e inicia o uvicorn com o agente. Sem a chave, o serviço sobe normalmente.
 
-- **Trace pela mensageria**: cada mensagem leva os cabeçalhos W3C no campo `trace`, gravados junto com o outbox. O consumidor abre uma transação no mesmo trace. Uma saga tem vários traces, um por ação humana; `saga_id` e `service_order_id` juntam todos.
-- **Logs JSON** no stdout e no New Relic, com `trace.id` e, durante o consumo de mensagens, `saga_id`.
+- **Trace pela mensageria**: cada mensagem leva os cabeçalhos W3C no campo `trace`, gravados junto com o outbox. O consumidor abre uma transação no mesmo trace. Uma saga tem vários traces, um por ação humana; `saga_id` e `service_order_id` juntam todos. Todos os traces são guardados, sem amostragem.
+- **Logs JSON** no stdout e no New Relic, com `trace.id` e, durante o consumo de mensagens, `saga_id` (no New Relic, `context.saga_id`).
 - **Privacidade**: URL, texto das exceções e corpo das requisições não são enviados.
 - **Eventos de negócio**: `SagaStep` (cada mudança da saga) e `ServiceOrderStatus` (cada mudança da OS, com o tempo no status anterior). Alimentam o dashboard "Auto Shop - Saga" (`k8s-infra`).
 
@@ -182,7 +306,7 @@ Workflow reutilizável `python-service-ci.yml` (repo `.github`):
 
 | Evento | Jobs |
 |---|---|
-| Pull request | lint, testes (gate 80%), render dos manifests, `docker build`, Sonar |
+| Pull request | lint, Bandit e pip-audit, testes (gate 80%), render dos manifests, `docker build`, Sonar |
 | Push em `develop` | os mesmos + push da imagem `ghcr.io/software-architecture-group-7-fiap/os-service:sha-<commit>` + deploy no environment `hml` |
 | Push em `main` | os mesmos + Sonar da `main` + deploy no environment `prod` |
 
