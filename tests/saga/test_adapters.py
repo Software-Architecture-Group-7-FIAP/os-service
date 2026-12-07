@@ -1,6 +1,7 @@
 """Cotacao por HTTP e transporte SQS (moto)."""
 
 import json
+import time
 from collections.abc import Iterator
 from threading import Event
 
@@ -145,7 +146,29 @@ def test_loop_survives_errors() -> None:
     assert len(calls) == 2
 
 
-def test_app_consumes_in_background(engine: Engine, queues: dict[str, str]) -> None:
+def test_shutdown_waits_for_the_consumer(
+    engine: Engine, queues: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    finished = []
+
+    def slow(name: str, step: object, stop: Event) -> None:
+        stop.wait()
+        time.sleep(0.2)
+        finished.append(name)
+
+    monkeypatch.setattr("os_service.runtime.run_forever", slow)
+    with TestClient(create_app(Settings(queue_name="os.fifo"), sessionmaker(bind=engine))):
+        assert finished == []
+
+    assert "consumidor" in finished
+
+
+def test_app_consumes_in_background(
+    engine: Engine,
+    queues: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("os_service.main.SHUTDOWN_SECONDS", 0)  # o long poll do moto dura 20 s
     body = '{"id": "1", "type": "BudgetPaid", "service_order_id": 9, "saga_id": "x"'
     _send(queues["os"], body + ', "occurred_at": "2026-12-07T12:00:00Z"}')
 
