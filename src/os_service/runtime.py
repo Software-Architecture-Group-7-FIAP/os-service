@@ -2,11 +2,12 @@
 no import e permitir injecao nos testes."""
 
 from dataclasses import dataclass, field
-from functools import cached_property
+from functools import cached_property, lru_cache
 from threading import Event, Thread
 from typing import Any
 
 import boto3
+from botocore.config import Config
 from sqlalchemy.orm import Session, sessionmaker
 
 from os_service.adapters.db.repositories import SqlCustomerRepository, SqlServiceOrderRepository
@@ -60,7 +61,9 @@ class Runtime:
 
     @cached_property
     def _sqs(self) -> Any:
-        return boto3.client("sqs", region_name=self.settings.aws_region)
+        # Limites curtos: o envio acontece com a linha da OS travada. Leitura > long polling (20 s).
+        config = Config(connect_timeout=3, read_timeout=25, retries={"total_max_attempts": 2})
+        return boto3.client("sqs", region_name=self.settings.aws_region, config=config)
 
     def _queue_url(self, name: str | None) -> str:
         return str(self._sqs.get_queue_url(QueueName=name)["QueueUrl"])
@@ -69,12 +72,12 @@ class Runtime:
     def send(self) -> Send:
         settings = self.settings
         names = {"billing": settings.billing_queue_name, "execution": settings.execution_queue_name}
-        return SqsSender(self._sqs, {key: self._queue_url(name) for key, name in names.items()})
+        # Resolvida no primeiro envio: fila ainda inexistente vira nova tentativa.
+        return SqsSender(self._sqs, lru_cache(lambda to: self._queue_url(names[to])))
 
     @cached_property
     def dispatcher(self) -> OutboxDispatcher:
-        # `send` resolvido a cada envio: fila ainda inexistente vira nova tentativa, nao queda.
-        return OutboxDispatcher(self.session_factory, lambda to, message: self.send(to, message))
+        return OutboxDispatcher(self.session_factory, self.send)
 
     @cached_property
     def consumer(self) -> EventConsumer:
@@ -89,5 +92,7 @@ class Runtime:
         self.worker.poll()
 
     def start_messaging(self, stop: Event) -> None:
+        # Criado antes da thread: um so dispatcher para o consumidor e as rotas HTTP.
+        _ = self.dispatcher
         args = ("consumidor", self._consume, stop)
         Thread(target=run_forever, args=args, name="consumidor", daemon=True).start()

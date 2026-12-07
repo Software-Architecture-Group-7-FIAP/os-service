@@ -1,7 +1,7 @@
 """SQS FIFO: envio de comandos e consumo de eventos, numa thread do processo da API."""
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from threading import Event
 from typing import Any
 
@@ -16,13 +16,13 @@ POLL_SECONDS = 20
 
 
 class SqsSender:
-    def __init__(self, sqs: AwsClient, queue_urls: Mapping[str, str]) -> None:
+    def __init__(self, sqs: AwsClient, queue_url: Callable[[str], str]) -> None:
         self._sqs = sqs
-        self._queue_urls = queue_urls
+        self._queue_url = queue_url
 
     def __call__(self, destination: str, message: Message) -> None:
         self._sqs.send_message(
-            QueueUrl=self._queue_urls[destination],
+            QueueUrl=self._queue_url(destination),
             MessageBody=message.model_dump_json(),
             MessageGroupId=message.group,
             MessageDeduplicationId=message.id,

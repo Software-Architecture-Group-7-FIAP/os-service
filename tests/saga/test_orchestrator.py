@@ -220,8 +220,8 @@ def test_failed_send_is_retried_in_order(saga: Driver) -> None:
     with pytest.raises(ConnectionError):
         saga.runtime.consumer.handle(saga.event("BudgetCreated"))
     saga.post("budget/cancel", reason="x")
-    with pytest.raises(ConnectionError):
-        saga.runtime.dispatcher.retry_failed()
+    saga.runtime.dispatcher.retry_failed()  # falha de envio nao para o consumidor
+    assert saga.outbound.sent == []
 
     saga.outbound.down = False
     saga.runtime.dispatcher.retry_failed()

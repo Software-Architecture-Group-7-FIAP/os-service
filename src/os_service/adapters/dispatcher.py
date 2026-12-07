@@ -35,7 +35,8 @@ class OutboxDispatcher:
         self._failed.discard(order_id)
 
     def try_drain(self, order_id: int) -> None:
-        """Para as rotas HTTP: o comando ja esta gravado, o worker tenta de novo."""
+        """O comando ja esta gravado e o worker tenta de novo: uma OS com falha nao derruba a rota
+        HTTP nem impede o consumo das outras."""
         try:
             self.drain(order_id)
         except Exception:
@@ -48,7 +49,7 @@ class OutboxDispatcher:
                 self._failed.update(SqlMessageStore(session).pending_orders())
             self._recovered = True
         for order_id in sorted(self._failed):
-            self.drain(order_id)
+            self.try_drain(order_id)
 
 
 class EventConsumer:
