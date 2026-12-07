@@ -16,8 +16,10 @@ ALLOWED_TRANSITIONS: dict[ServiceOrderStatus, frozenset[ServiceOrderStatus]] = {
     S.RECEBIDA: frozenset({S.EM_DIAGNOSTICO}),
     S.EM_DIAGNOSTICO: frozenset({S.AGUARDANDO_APROVACAO}),
     S.AGUARDANDO_APROVACAO: frozenset({S.AGUARDANDO_INICIO, S.EM_DIAGNOSTICO}),
-    S.AGUARDANDO_INICIO: frozenset({S.EM_EXECUCAO, S.AGUARDANDO_APROVACAO, S.AGUARDANDO_COMPRA}),
-    S.AGUARDANDO_COMPRA: frozenset({S.AGUARDANDO_INICIO, S.AGUARDANDO_APROVACAO}),
+    S.AGUARDANDO_INICIO: frozenset(
+        {S.EM_EXECUCAO, S.AGUARDANDO_APROVACAO, S.AGUARDANDO_COMPRA, S.EM_DIAGNOSTICO}
+    ),
+    S.AGUARDANDO_COMPRA: frozenset({S.AGUARDANDO_INICIO, S.AGUARDANDO_APROVACAO, S.EM_DIAGNOSTICO}),
     S.EM_EXECUCAO: frozenset({S.FINALIZADA}),
     S.FINALIZADA: frozenset({S.ENTREGUE}),
     S.ENTREGUE: frozenset(),
@@ -149,6 +151,10 @@ class ServiceOrder:
         if self.status != S.AGUARDANDO_APROVACAO:
             raise ValidationError("A OS não está aguardando aprovação")
         return self.transition_to(S.EM_DIAGNOSTICO, "budget_rejected", actor=actor)
+
+    def return_to_diagnosis(self, reason: str, actor: str | None = None) -> "ServiceOrder":
+        """Saga compensada: a OS pode receber um novo orcamento."""
+        return self.transition_to(S.EM_DIAGNOSTICO, "budget_compensated", reason, actor)
 
     def mark_waiting_for_purchase(self, actor: str | None = None) -> "ServiceOrder":
         if self.status != S.AGUARDANDO_INICIO:

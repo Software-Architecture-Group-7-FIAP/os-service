@@ -37,6 +37,16 @@ class Settings(BaseSettings):
     internal_token: SecretStr | None = None
     internal_token_parameter: str | None = None
 
+    # Saga: fila de eventos deste servico e filas de comandos dos outros. Sem fila, o consumidor
+    # nao sobe e os comandos ficam no outbox.
+    queue_name: str | None = None
+    billing_queue_name: str | None = None
+    execution_queue_name: str | None = None
+
+    execution_url: str = "http://execution-service"
+    execution_internal_token: SecretStr | None = None
+    execution_internal_token_parameter: str | None = None
+
     admin_password: SecretStr | None = None
     admin_password_parameter: str | None = None
 

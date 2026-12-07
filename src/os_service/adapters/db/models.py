@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -95,3 +95,49 @@ class StatusHistoryModel(Base):
     reason: Mapped[str | None] = mapped_column(Text)
     actor: Mapped[str | None] = mapped_column(String(120))
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+ACTIVE_SAGA = text("status NOT IN ('COMPLETED', 'COMPENSATED')")
+
+
+class SagaModel(Base):
+    __tablename__ = "sagas"
+    __table_args__ = (
+        Index(
+            "uq_sagas_active_order",
+            "service_order_id",
+            unique=True,
+            postgresql_where=ACTIVE_SAGA,
+            sqlite_where=ACTIVE_SAGA,
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    service_order_id: Mapped[int] = mapped_column(ForeignKey("service_orders.id"), index=True)
+    parts: Mapped[list[dict[str, str | int]]] = mapped_column(JSON)
+    total: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(30))
+    stock: Mapped[str] = mapped_column(String(20))
+    paid: Mapped[bool]
+    approval_url: Mapped[str | None] = mapped_column(Text)
+    failure_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class OutboxModel(Base):
+    """Comandos gravados e ainda nao enviados."""
+
+    __tablename__ = "outbox"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    service_order_id: Mapped[int] = mapped_column(Integer, index=True)
+    destination: Mapped[str] = mapped_column(String(30))
+    body: Mapped[str] = mapped_column(Text)
+
+
+class ProcessedMessageModel(Base):
+    __tablename__ = "processed_messages"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    processed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

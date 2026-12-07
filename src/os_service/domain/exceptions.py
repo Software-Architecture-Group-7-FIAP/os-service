@@ -20,3 +20,9 @@ class ConflictError(DomainError):
 
 class UnauthorizedError(DomainError):
     code = "unauthorized"
+
+
+class UpstreamError(DomainError):
+    """Outro servico indisponivel ou com erro."""
+
+    code = "upstream_error"

@@ -14,9 +14,11 @@ from os_service.adapters.db.repositories import (
     SqlUserRepository,
     SqlVehicleRepository,
 )
+from os_service.adapters.db.saga_repo import SqlSagaRepository
 from os_service.adapters.security import BcryptHasher, JwtTokenService
 from os_service.application.auth import AuthService
 from os_service.application.customers import CustomerService
+from os_service.application.saga import SagaService
 from os_service.application.service_orders import ServiceOrderService
 from os_service.application.vehicles import VehicleService
 from os_service.domain.exceptions import UnauthorizedError
@@ -91,9 +93,14 @@ def get_vehicle_service(session: SessionDep) -> VehicleService:
 
 def get_service_order_service(session: SessionDep) -> ServiceOrderService:
     customers, vehicles, orders = _repos(session)
-    return ServiceOrderService(orders, customers, vehicles)
+    return ServiceOrderService(orders, customers, vehicles, SqlSagaRepository(session))
+
+
+def get_saga_service(request: Request, session: SessionDep) -> SagaService:
+    return request.app.state.runtime.saga_service(session)
 
 
 Customers = Annotated[CustomerService, Depends(get_customer_service)]
 Vehicles = Annotated[VehicleService, Depends(get_vehicle_service)]
 ServiceOrders = Annotated[ServiceOrderService, Depends(get_service_order_service)]
+Sagas = Annotated[SagaService, Depends(get_saga_service)]

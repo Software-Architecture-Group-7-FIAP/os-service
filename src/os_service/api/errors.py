@@ -8,6 +8,7 @@ _STATUS = {
     "not_found": 404,
     "conflict": 409,
     "unauthorized": 401,
+    "upstream_error": 502,
 }
 
 

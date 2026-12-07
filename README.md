@@ -2,9 +2,7 @@
 
 Microsserviço de **Ordem de Serviço** do sistema da oficina mecânica (Tech Challenge SOAT, Fase 4).
 
-Responsabilidades planejadas: clientes, veículos, abertura e status da OS, histórico, login de funcionário e **orquestração da Saga** (abrir OS -> orçamento -> aprovação -> pagamento -> execução).
-
-> Status: **esqueleto** (Etapas 1 a 4). Por enquanto só expõe os endpoints de health; já tem CI/CD com deploy automático em hml e prod. O domínio entra na Etapa 5.
+Responsabilidades: clientes, veículos, abertura e status da OS, histórico, login de funcionário e **orquestração da Saga** (abrir OS -> orçamento -> aprovação -> pagamento -> execução).
 
 ## Stack
 
@@ -15,7 +13,8 @@ Responsabilidades planejadas: clientes, veículos, abertura e status da OS, hist
 | Ambiente e dependências | [uv](https://docs.astral.sh/uv/) (`uv.lock`) |
 | Tarefas | [poethepoet](https://poethepoet.natn.io/): os mesmos comandos rodam local e na CI |
 | Qualidade | ruff, pytest + pytest-cov (gate de 80%) |
-| Banco (planejado) | Aurora PostgreSQL Serverless v2 |
+| Banco | Aurora PostgreSQL Serverless v2 |
+| Mensageria | Amazon SQS e SNS FIFO ([moto](https://docs.getmoto.org/) no ambiente local) |
 
 ## Executar localmente
 
@@ -55,7 +54,8 @@ Imagem multi-stage, roda com usuário não-root (UID 10001) e tem healthcheck em
 ```
 k8s/
   base/                 Deployment, Service, HPA (comuns a todos os ambientes)
-  overlays/local/       namespace auto-shop-local, imagem os-service:local (k3d), ingress /local/os-service
+  overlays/local/       namespace auto-shop-local, imagem os-service:local (k3d), ingress /local/os-service,
+                        Postgres efêmero e SQS/SNS emulados (usados pelos 3 serviços)
   overlays/hml/         namespace auto-shop-hml, ingress /hml/os-service (imagem injetada pelo CD)
   overlays/prod/        namespace auto-shop-prod, ingress /prod/os-service (imagem injetada pelo CD)
 ```
@@ -77,6 +77,62 @@ curl http://localhost:8080/local/os-service/health/ready
 
 As tarefas fixam `--context k3d-auto-shop`, então nunca atingem outro cluster configurado no `kubectl`.
 
+## Saga
+
+```mermaid
+sequenceDiagram
+    actor Admin
+    actor Cliente
+    participant OS as os-service (orquestrador)
+    participant B as billing-service
+    participant E as execution-service
+    Admin->>OS: POST /service-orders/{id}/budget
+    OS->>E: POST /internal/quote (REST)
+    OS-)B: CreateBudget
+    B-)OS: BudgetCreated (link)
+    Cliente->>B: aprova e paga
+    B-)OS: BudgetApproved
+    OS-)E: ReserveStock
+    E-)OS: StockReserved
+    B-)OS: BudgetPaid
+    OS-)E: EnqueueExecution
+    E-)OS: ExecutionStarted
+    E-)OS: ExecutionFinished
+    Note over OS,E: Falha antes da execução (pagamento recusado ou cancelamento)
+    OS-)E: CancelExecution (fila + estoque)
+    E-)OS: ExecutionCancelled
+    OS-)B: CloseBudget (cancela ou reembolsa)
+    B-)OS: BudgetClosed
+```
+
+Comandos vão direto para a fila de cada serviço; eventos voltam por um tópico SNS que alimenta a fila do os-service.
+
+| Estado da saga | Significado |
+|---|---|
+| `STARTED` | Orçamento pedido ao billing |
+| `AWAITING_APPROVAL` | Link de aprovação disponível |
+| `PREPARING` | Aprovado; pagamento e estoque em paralelo. Sem estoque, a OS fica em "Aguardando compra" até a reposição |
+| `QUEUED` | Pago e reservado; na fila da oficina |
+| `EXECUTING` / `COMPLETED` | Reparo iniciado / finalizado |
+| `COMPENSATING` / `COMPENSATED` | Desfazendo / desfeito; a OS volta a "Em diagnóstico" e aceita novo orçamento |
+
+### ADR: saga orquestrada
+
+- **Contexto**: uma OS passa por 3 bancos independentes, com dinheiro e estoque envolvidos. Não há transação distribuída.
+- **Decisão**: saga orquestrada, com o orquestrador dentro do os-service.
+- **Por quê**: o os-service já é dono do status da OS; o estado e as compensações ficam num lugar só, fáceis de testar, consultar (`GET /service-orders/{id}/saga`) e demonstrar. Na coreografia, cada serviço precisaria conhecer os eventos dos outros, e a ordem "primeiro a oficina, depois o dinheiro" ficaria espalhada.
+- **Custo aceito**: o os-service fora do ar para o avanço das sagas. As mensagens esperam na fila (14 dias) e tudo continua quando ele volta.
+
+Garantias:
+
+- **Nada se perde**: OS, saga e comandos são gravados na mesma transação (outbox) e enviados após o commit. Uma queda no meio é retomada na partida do pod.
+- **Nada duplica**: eventos aplicados ficam em `processed_messages`; os comandos são idempotentes nos outros serviços.
+- **Ordem por OS**: filas FIFO com grupo = id da OS e trava na linha da OS ao aplicar e ao enviar. Uma reserva atrasada nunca roda depois da liberação.
+- **Compensação única**: `CancelExecution` e depois `CloseBudget`. Se a oficina já começou, o cancelamento é recusado e a saga segue, sem reembolso.
+- **Falha persistente**: 5 tentativas e DLQ. A saga fica visível em `COMPENSATING` e o redrive conclui.
+- **Sem timeout automático**: um timer consultaria o Aurora e impediria a pausa. Pagamento abandonado ou execução que não começa são encerrados pelo admin em `POST /service-orders/{id}/budget/cancel`.
+- **Consumidor numa thread da API**, em vez de outro Deployment: economiza pods no nó único. O banco só é tocado quando chega mensagem.
+
 ## Infra (Terraform)
 
 `infra/terraform` provisiona o banco do serviço (state `os-service/fase4/infra.tfstate`), lendo o contrato `/auto-shop/platform/*` do `k8s-infra`:
@@ -84,6 +140,8 @@ As tarefas fixam `--context k3d-auto-shop`, então nunca atingem outro cluster c
 - **Aurora PostgreSQL 16 Serverless v2**: 0 a 1 ACU, pausa após 5 min sem conexão (computação a custo zero quando pausado). Um cluster para `hml` e `prod`; cada ambiente tem banco e usuário próprios, criados pelo bootstrap da aplicação.
 - Subnet group nas subnets privadas da plataforma; SG liberando 5432 só para os nós do k3s.
 - Segredos em SSM SecureString (`/auto-shop/os-service/<ambiente>/{db-password,jwt-secret,internal-token,admin-password}` e `db/master-password`), lidos pelos pods via role da EC2. Policy anexada à role do nó permite ler só `/auto-shop/os-service/*`.
+
+- **Mensageria** por ambiente: tópico `auto-shop-events-<ambiente>.fifo`, fila `auto-shop-os-<ambiente>.fifo` e DLQ (retenção de 14 dias, SSE-SQS). O ARN do tópico fica em `/auto-shop/os-service/<ambiente>/events-topic-arn`. Aplicar antes dos outros serviços.
 
 Aplicação manual (CloudShell): `terraform -chdir=infra/terraform init && terraform -chdir=infra/terraform apply`.
 
@@ -94,6 +152,15 @@ Aplicação manual (CloudShell): `terraform -chdir=infra/terraform init && terra
 | GET | `/health/live` | Liveness |
 | GET | `/health/ready` | Readiness |
 | GET | `/docs` | Swagger UI |
+| POST | `/auth/login` | Login do funcionário (JWT) |
+| POST, GET | `/customers`, `/vehicles` | Cadastro de clientes e veículos |
+| POST, GET | `/service-orders` | Abrir e listar OS |
+| PATCH | `/service-orders/{id}/assign-mechanic`, `/priority`, `/status-override` | Gestão da OS (override bloqueado com saga ativa) |
+| POST | `/service-orders/{id}/budget` | Cota e inicia a saga |
+| GET | `/service-orders/{id}/saga` | Estado da saga e link de aprovação |
+| POST | `/service-orders/{id}/budget/cancel` | Cancela antes da execução (compensação) |
+| POST | `/service-orders/{id}/deliver` | Entrega da OS finalizada |
+| POST | `/internal/customers/lookup` | Consulta da lambda-auth (token interno) |
 
 ## CI/CD
 

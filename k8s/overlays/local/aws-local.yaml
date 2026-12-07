@@ -1,0 +1,126 @@
+# SQS e SNS emulados (moto, em memoria) so para o cluster local. Na nuvem vem do Terraform.
+# O proprio pod cria topico e filas ao subir, entao reiniciar nao exige passo manual.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: aws-local
+  labels:
+    app.kubernetes.io/name: aws-local
+    app.kubernetes.io/part-of: auto-shop
+data:
+  serve.py: |
+    import json
+    import threading
+
+    import boto3
+    from moto.server import ThreadedMotoServer
+
+    server = ThreadedMotoServer(ip_address="0.0.0.0", port=5001)
+    server.start()
+    options = {
+        "endpoint_url": "http://127.0.0.1:5001",
+        "region_name": "us-east-1",
+        "aws_access_key_id": "local",
+        "aws_secret_access_key": "local",
+    }
+    sqs, sns = boto3.client("sqs", **options), boto3.client("sns", **options)
+
+
+    def arn(url):
+        found = sqs.get_queue_attributes(QueueUrl=url, AttributeNames=["QueueArn"])
+        return found["Attributes"]["QueueArn"]
+
+
+    def queue(name, **attributes):
+        return sqs.create_queue(
+            QueueName=f"{name}.fifo", Attributes={"FifoQueue": "true", **attributes}
+        )["QueueUrl"]
+
+
+    # Visibilidade menor que na nuvem (60 s): falhas repetem mais rapido na demonstracao.
+    queues = {
+        service: queue(
+            f"auto-shop-{service}-local",
+            VisibilityTimeout="15",
+            RedrivePolicy=json.dumps(
+                {
+                    "deadLetterTargetArn": arn(queue(f"auto-shop-{service}-local-dlq")),
+                    "maxReceiveCount": "5",
+                }
+            ),
+        )
+        for service in ("os", "billing", "execution")
+    }
+    topic = sns.create_topic(
+        Name="auto-shop-events-local.fifo", Attributes={"FifoTopic": "true"}
+    )["TopicArn"]
+    sns.subscribe(
+        TopicArn=topic,
+        Protocol="sqs",
+        Endpoint=arn(queues["os"]),
+        Attributes={"RawMessageDelivery": "true"},
+    )
+    print("filas e topico criados", flush=True)
+    open("/tmp/ready", "w").close()
+    threading.Event().wait()
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aws-local
+  labels:
+    app.kubernetes.io/name: aws-local
+    app.kubernetes.io/part-of: auto-shop
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: aws-local
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: aws-local
+        app.kubernetes.io/part-of: auto-shop
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: moto
+          image: motoserver/moto:5.2.6
+          command: ["python", "/config/serve.py"]
+          ports:
+            - name: aws
+              containerPort: 5001
+          readinessProbe:
+            exec:
+              command: ["test", "-f", "/tmp/ready"]
+            periodSeconds: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 384Mi
+          volumeMounts:
+            - name: config
+              mountPath: /config
+      volumes:
+        - name: config
+          configMap:
+            name: aws-local
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aws-local
+  labels:
+    app.kubernetes.io/name: aws-local
+    app.kubernetes.io/part-of: auto-shop
+spec:
+  selector:
+    app.kubernetes.io/name: aws-local
+  ports:
+    - name: aws
+      port: 5000
+      targetPort: aws

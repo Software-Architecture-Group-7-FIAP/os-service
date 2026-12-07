@@ -3,6 +3,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from os_service.domain.enums import CustomerStatus, Priority, ServiceOrderStatus, UserRole
+from os_service.domain.saga import ProductLine, SagaStatus, StockStatus
 
 
 class _Out(BaseModel):
@@ -139,6 +140,36 @@ class ServiceOrderPage(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class ProductLineIn(BaseModel):
+    product_id: str = Field(min_length=1, max_length=64)
+    quantity: int = Field(ge=1, le=10_000)
+
+    def to_domain(self) -> ProductLine:
+        return ProductLine(self.product_id, self.quantity)
+
+
+class BudgetRequestIn(BaseModel):
+    service_ids: list[str] = Field(default=[], max_length=50)
+    products: list[ProductLineIn] = Field(default=[], max_length=50)
+
+
+class BudgetCancelIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class SagaOut(_Out):
+    id: str
+    service_order_id: int
+    status: SagaStatus
+    stock: StockStatus
+    paid: bool
+    total: str
+    approval_url: str | None
+    failure_reason: str | None
+    created_at: datetime
+    updated_at: datetime
 
 
 class InternalCustomerOut(_Out):
