@@ -21,7 +21,7 @@ from os_service.config import Settings, get_settings
 from os_service.runtime import Runtime
 
 # Encerrar no meio do long poll (20 s) faz o SQS entregar a mensagem a um pod morto, e ela so volta
-# 60 s depois. Cabe nos 30 s que o Kubernetes espera.
+# 60 s depois. Cabe no terminationGracePeriodSeconds.
 SHUTDOWN_SECONDS = 25
 
 
