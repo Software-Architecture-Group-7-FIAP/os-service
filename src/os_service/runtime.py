@@ -91,8 +91,10 @@ class Runtime:
         self.dispatcher.retry_failed()
         self.worker.poll()
 
-    def start_messaging(self, stop: Event) -> None:
+    def start_messaging(self, stop: Event) -> Thread:
         # Criado antes da thread: um so dispatcher para o consumidor e as rotas HTTP.
         _ = self.dispatcher
         args = ("consumidor", self._consume, stop)
-        Thread(target=run_forever, args=args, name="consumidor", daemon=True).start()
+        consumer = Thread(target=run_forever, args=args, name="consumidor", daemon=True)
+        consumer.start()
+        return consumer

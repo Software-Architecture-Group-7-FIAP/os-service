@@ -19,15 +19,20 @@ from os_service.api.routers import (
 from os_service.config import Settings, get_settings
 from os_service.runtime import Runtime
 
+# Encerrar no meio do long poll (20 s) faz o SQS entregar a mensagem a um pod morto, e ela so volta
+# 60 s depois. Cabe nos 30 s que o Kubernetes espera.
+SHUTDOWN_SECONDS = 25
+
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     runtime: Runtime = app.state.runtime
     stop = Event()
-    if runtime.settings.queue_name:
-        runtime.start_messaging(stop)
+    consumer = runtime.start_messaging(stop) if runtime.settings.queue_name else None
     yield
     stop.set()
+    if consumer is not None:
+        consumer.join(SHUTDOWN_SECONDS)
 
 
 def create_app(
