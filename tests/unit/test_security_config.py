@@ -10,6 +10,7 @@ from os_service.config import Settings, database_url, resolve
 from os_service.domain.enums import UserRole
 from os_service.domain.exceptions import UnauthorizedError
 from os_service.domain.user import User
+from os_service.runtime import Runtime
 
 SECRET = "jwt-secret-for-tests-0123456789abcdef"
 OTHER_SECRET = "another-secret-for-tests-0123456789ab"
@@ -64,3 +65,13 @@ def test_database_url_variants() -> None:
     assert (app_url.username, app_url.database, app_url.password) == ("os_hml", "os_hml", "app")
     master_url = database_url(settings, master=True, database="postgres")
     assert (master_url.username, master_url.database) == ("os_admin", "postgres")
+
+
+def test_customer_tokens_use_the_environment_issuer(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "_ssm_value", lambda name, region: "https://gateway.test")
+    created = []
+    monkeypatch.setattr(jwt, "PyJWKClient", lambda uri, timeout: created.append((uri, timeout)))
+    runtime = Runtime(Settings(gateway_url_parameter="/url", customer_issuer_path="/hml"))
+
+    assert runtime.customer_tokens is runtime.customer_tokens
+    assert created == [("https://gateway.test/hml/.well-known/jwks.json", 5)]

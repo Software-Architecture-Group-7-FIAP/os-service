@@ -47,6 +47,11 @@ class ServiceOrderService:
     def get(self, order_id: int) -> ServiceOrder:
         return self._found(self._orders.get(order_id))
 
+    def get_for_customer(self, order_id: int, customer_id: int) -> ServiceOrder:
+        """OS de outro cliente responde como inexistente."""
+        order = self._orders.get(order_id)
+        return self._found(order if order and order.customer_id == customer_id else None)
+
     def _locked(self, order_id: int) -> ServiceOrder:
         return self._found(self._orders.get_for_update(order_id))
 
@@ -62,6 +67,7 @@ class ServiceOrderService:
         include_closed: bool = False,
         page: int = 1,
         page_size: int = 20,
+        customer_id: int | None = None,
     ) -> tuple[list[ServiceOrder], int]:
         if page < 1 or page_size < 1 or page_size > MAX_PAGE_SIZE:
             raise ValidationError(
@@ -73,7 +79,7 @@ class ServiceOrderService:
             statuses = ACTIVE_STATUSES | CLOSED_STATUSES
         else:
             statuses = ACTIVE_STATUSES - CLOSED_STATUSES
-        return self._orders.list(ServiceOrderQuery(statuses, page, page_size))
+        return self._orders.list(ServiceOrderQuery(statuses, page, page_size, customer_id))
 
     def assign_mechanic(
         self, order_id: int, mechanic_name: str, reason: str | None, actor: str

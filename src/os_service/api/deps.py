@@ -63,6 +63,18 @@ def current_user(
 CurrentUser = Annotated[User, Depends(current_user)]
 
 
+def current_customer_id(
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+) -> int:
+    if credentials is None:
+        raise UnauthorizedError("Token ausente")
+    return int(request.app.state.runtime.customer_tokens.customer_id(credentials.credentials))
+
+
+CurrentCustomerId = Annotated[int, Depends(current_customer_id)]
+
+
 def require_internal_token(
     request: Request, x_internal_token: Annotated[str | None, Header()] = None
 ) -> None:

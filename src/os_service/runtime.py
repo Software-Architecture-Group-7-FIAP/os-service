@@ -7,6 +7,7 @@ from threading import Event, Thread
 from typing import Any
 
 import boto3
+import jwt
 from botocore.config import Config
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -16,9 +17,11 @@ from os_service.adapters.db.session import build_engine, build_session_factory
 from os_service.adapters.dispatcher import EventConsumer, OutboxDispatcher, Send
 from os_service.adapters.execution_client import ExecutionClient
 from os_service.adapters.messaging import SqsSender, SqsWorker, run_forever
+from os_service.adapters.security import CustomerTokenVerifier
 from os_service.application.ports import QuoteGateway
 from os_service.application.saga import SagaService
 from os_service.config import Settings, resolve
+from os_service.domain.exceptions import UnauthorizedError
 
 
 @dataclass
@@ -34,6 +37,16 @@ class Runtime:
 
     def jwt_secret(self) -> str:
         return resolve(self.settings, self.settings.jwt_secret, self.settings.jwt_secret_parameter)
+
+    @cached_property
+    def customer_tokens(self) -> CustomerTokenVerifier:
+        """Um por processo: guarda as chaves publicas em cache."""
+        path = self.settings.customer_issuer_path
+        if path is None:
+            raise UnauthorizedError("Login de cliente não configurado")
+        issuer = resolve(self.settings, None, self.settings.gateway_url_parameter) + path
+        keys = jwt.PyJWKClient(f"{issuer}/.well-known/jwks.json", timeout=5)
+        return CustomerTokenVerifier(keys, issuer)
 
     def internal_token(self) -> str:
         return resolve(

@@ -135,6 +135,24 @@ class ServiceOrderOut(_Out):
     history: list[TransitionOut]
 
 
+class CustomerOrderOut(_Out):
+    """Visao do cliente. O login pede so o CPF: sem historico interno nem link de aprovacao."""
+
+    id: int
+    vehicle_id: int
+    status: ServiceOrderStatus
+    created_at: datetime | None
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+class CustomerOrderPage(BaseModel):
+    items: list[CustomerOrderOut]
+    total: int
+    page: int
+    page_size: int
+
+
 class ServiceOrderPage(BaseModel):
     items: list[ServiceOrderOut]
     total: int

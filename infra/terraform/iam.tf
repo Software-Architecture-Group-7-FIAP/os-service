@@ -5,6 +5,12 @@ data "aws_iam_policy_document" "read_own_parameters" {
     actions   = ["ssm:GetParameter", "ssm:GetParameters"]
     resources = ["arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter${local.prefix}/*"]
   }
+
+  # Emissor do token do cliente (lambda-auth).
+  statement {
+    actions   = ["ssm:GetParameter"]
+    resources = ["arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter/auto-shop/platform/gateway-url"]
+  }
 }
 
 resource "aws_iam_role_policy" "read_own_parameters" {

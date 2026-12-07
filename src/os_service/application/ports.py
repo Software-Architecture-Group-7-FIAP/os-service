@@ -36,6 +36,7 @@ class ServiceOrderQuery:
     statuses: frozenset[ServiceOrderStatus]
     page: int = 1
     page_size: int = 20
+    customer_id: int | None = None
 
 
 class ServiceOrderRepository(Protocol):
