@@ -117,6 +117,8 @@ Comandos vão direto para a fila de cada serviço; eventos voltam por um tópico
 | `EXECUTING` / `COMPLETED` | Reparo iniciado / finalizado |
 | `COMPENSATING` / `COMPENSATED` | Desfazendo / desfeito; a OS volta a "Em diagnóstico" e aceita novo orçamento |
 
+O fluxo completo está em BDD (`tests/bdd/saga.feature`): OS paga e entregue, e pagamento recusado com compensação. Rodar só ele: `uv run pytest tests/bdd --no-cov -v`.
+
 ### ADR: saga orquestrada
 
 - **Contexto**: uma OS passa por 3 bancos independentes, com dinheiro e estoque envolvidos. Não há transação distribuída.
@@ -157,6 +159,7 @@ Aplicação manual (CloudShell): `terraform -chdir=infra/terraform init && terra
 | GET | `/customer/service-orders[/{id}]` | OS do próprio cliente (JWT emitido pela `lambda-auth`) |
 | POST, GET | `/customers`, `/vehicles` | Cadastro de clientes e veículos |
 | POST, GET | `/service-orders` | Abrir e listar OS |
+| GET | `/service-orders/metrics/execution-time` | Quantidade de OS finalizadas e tempo médio de execução |
 | PATCH | `/service-orders/{id}/assign-mechanic`, `/priority`, `/status-override` | Gestão da OS (override bloqueado com saga ativa) |
 | POST | `/service-orders/{id}/budget` | Cota e inicia a saga |
 | GET | `/service-orders/{id}/saga` | Estado da saga e link de aprovação |

@@ -1,6 +1,6 @@
 """Repositorios SQLAlchemy: traduzem modelos <-> entidades imutaveis do dominio."""
 
-from sqlalchemy import func, select
+from sqlalchemy import extract, func, select
 from sqlalchemy.orm import Session
 
 from os_service.adapters.db.models import (
@@ -11,7 +11,7 @@ from os_service.adapters.db.models import (
     UserModel,
     VehicleModel,
 )
-from os_service.application.ports import ServiceOrderQuery
+from os_service.application.ports import ExecutionTime, ServiceOrderQuery
 from os_service.domain.customer import Customer
 from os_service.domain.enums import CustomerStatus, Priority, ServiceOrderStatus, UserRole
 from os_service.domain.service_order import ACTIVE_STATUSES, ServiceOrder, StatusTransition
@@ -244,6 +244,15 @@ class SqlServiceOrderRepository:
             .limit(query.page_size)
         )
         return [_order(m) for m in rows], int(total or 0)
+
+    def execution_time(self) -> ExecutionTime:
+        """Do inicio ao fim do reparo, nas OS finalizadas."""
+        started, finished = ServiceOrderModel.started_at, ServiceOrderModel.finished_at
+        seconds = extract("epoch", finished) - extract("epoch", started)
+        count, average = self._session.execute(
+            select(func.count(), func.avg(seconds)).where(finished.is_not(None))
+        ).one()
+        return ExecutionTime(count, None if average is None else round(float(average), 1))
 
     def has_active_for_vehicle(self, vehicle_id: int) -> bool:
         active = [s.value for s in ACTIVE_STATUSES]

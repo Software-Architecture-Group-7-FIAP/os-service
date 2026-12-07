@@ -160,6 +160,13 @@ class ServiceOrderPage(BaseModel):
     page_size: int
 
 
+class ExecutionTimeOut(_Out):
+    """Tempo medio entre o inicio e o fim do reparo."""
+
+    finished_orders: int
+    average_seconds: float | None
+
+
 class ProductLineIn(BaseModel):
     product_id: str = Field(min_length=1, max_length=64)
     quantity: int = Field(ge=1, le=10_000)
