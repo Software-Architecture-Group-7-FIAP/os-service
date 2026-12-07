@@ -1,8 +1,11 @@
 """Repositorios SQLAlchemy: traduzem modelos <-> entidades imutaveis do dominio."""
 
+from datetime import UTC, datetime
+
 from sqlalchemy import extract, func, select
 from sqlalchemy.orm import Session
 
+from os_service import telemetry
 from os_service.adapters.db.models import (
     CustomerDocumentModel,
     CustomerModel,
@@ -186,6 +189,29 @@ class SqlVehicleRepository:
         self._session.flush()
 
 
+def _utc(moment: datetime) -> datetime:
+    """O SQLite dos testes devolve datas sem fuso."""
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def _report(order: ServiceOrder, saved: int) -> None:
+    """Um evento por mudanca de status nova, com o tempo passado no status anterior."""
+    since: datetime | None = None
+    for position, entry in enumerate(order.history):
+        if since is not None and entry.from_status == entry.to_status:
+            continue  # troca de mecanico
+        now = _utc(entry.occurred_at)
+        if position >= saved:
+            telemetry.record(
+                "ServiceOrderStatus",
+                service_order_id=order.id,
+                from_status=None if since is None else entry.from_status.value,
+                to_status=entry.to_status.value,
+                seconds=None if since is None else (now - since).total_seconds(),
+            )
+        since = now
+
+
 class SqlServiceOrderRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -201,7 +227,9 @@ class SqlServiceOrderRepository:
         )
         self._session.add(model)
         self._session.flush()
-        return _order(model)
+        added = _order(model)
+        _report(added, 0)
+        return added
 
     def save(self, order: ServiceOrder) -> ServiceOrder:
         model = self._session.get_one(ServiceOrderModel, order.id)
@@ -211,8 +239,10 @@ class SqlServiceOrderRepository:
         model.started_at = order.started_at
         model.finished_at = order.finished_at
         # Historico e append-only: grava so as entradas novas.
-        model.history.extend(_history_row(e) for e in order.history[len(model.history) :])
+        saved = len(model.history)
+        model.history.extend(_history_row(e) for e in order.history[saved:])
         self._session.flush()
+        _report(order, saved)
         return _order(model)
 
     def get(self, order_id: int) -> ServiceOrder | None:

@@ -3,6 +3,7 @@ from dataclasses import asdict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from os_service import telemetry
 from os_service.adapters.db.models import OutboxModel, ProcessedMessageModel, SagaModel
 from os_service.application.messages import Message
 from os_service.domain.saga import ENDED_STATUSES, ProductLine, Saga, SagaStatus, StockStatus
@@ -22,6 +23,17 @@ def _saga(model: SagaModel) -> Saga:
         approval_url=model.approval_url,
         failure_reason=model.failure_reason,
     )
+
+
+def _report(saga: Saga, before: str | None) -> None:
+    if before != saga.status:
+        telemetry.record(
+            "SagaStep",
+            saga_id=saga.id,
+            service_order_id=saga.service_order_id,
+            from_status=before,
+            to_status=saga.status.value,
+        )
 
 
 class SqlSagaRepository:
@@ -45,9 +57,11 @@ class SqlSagaRepository:
             )
         )
         self._session.flush()
+        _report(saga, None)
 
     def save(self, saga: Saga) -> None:
         model = self._session.get_one(SagaModel, saga.id)
+        before = model.status
         model.status = saga.status.value
         model.stock = saga.stock.value
         model.paid = saga.paid
@@ -55,6 +69,7 @@ class SqlSagaRepository:
         model.failure_reason = saga.failure_reason
         model.updated_at = saga.updated_at
         self._session.flush()
+        _report(saga, before)
 
     def get(self, saga_id: str) -> Saga | None:
         model = self._session.get(SagaModel, saga_id)
@@ -109,7 +124,7 @@ class SqlMessageStore:
             OutboxModel(
                 service_order_id=message.service_order_id,
                 destination=destination,
-                body=message.model_dump_json(),
+                body=telemetry.traced(message).model_dump_json(),
             )
         )
         self._session.flush()
