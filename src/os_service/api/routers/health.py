@@ -1,6 +1,8 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
-router = APIRouter(prefix="/health", tags=["health"])
+from os_service import telemetry
+
+router = APIRouter(prefix="/health", tags=["health"], dependencies=[Depends(telemetry.ignore)])
 
 
 # Probes nao tocam o banco: assim o Aurora pode pausar quando nao ha trafego real.

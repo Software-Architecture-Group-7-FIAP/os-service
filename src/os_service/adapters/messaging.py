@@ -5,6 +5,7 @@ from collections.abc import Callable
 from threading import Event
 from typing import Any
 
+from os_service import telemetry
 from os_service.application.messages import Message
 
 logger = logging.getLogger(__name__)
@@ -41,7 +42,9 @@ class SqsWorker:
             QueueUrl=self._queue_url, MaxNumberOfMessages=1, WaitTimeSeconds=wait_seconds
         )
         for raw in response.get("Messages", []):
-            self._handle(Message.model_validate_json(raw["Body"]))
+            message = Message.model_validate_json(raw["Body"])
+            with telemetry.consuming(message):
+                self._handle(message)
             self._sqs.delete_message(QueueUrl=self._queue_url, ReceiptHandle=raw["ReceiptHandle"])
 
 

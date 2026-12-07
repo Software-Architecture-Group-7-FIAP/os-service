@@ -11,6 +11,8 @@ configMapGenerator:
     literals:
       - UVICORN_ROOT_PATH=/hml/os-service
       - OS_ENVIRONMENT=hml
+      - NEW_RELIC_APP_NAME=os-service-hml
+      - NEW_RELIC_LICENSE_KEY_PARAMETER=/auto-shop/platform/new-relic-license-key
       - OS_DB_HOST_PARAMETER=/auto-shop/os-service/db/host
       - OS_DB_NAME=os_hml
       - OS_DB_USER=os_hml
