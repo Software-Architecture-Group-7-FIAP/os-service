@@ -9,6 +9,7 @@ from sqlalchemy.orm import sessionmaker
 from os_service.api.errors import register_error_handlers
 from os_service.api.routers import (
     auth,
+    customer,
     customers,
     health,
     internal,
@@ -41,7 +42,7 @@ def create_app(
     app = FastAPI(title="os-service", version=version("os-service"), lifespan=_lifespan)
     app.state.runtime = Runtime(settings or get_settings(), session_factory)
     register_error_handlers(app)
-    for router in (health, auth, customers, vehicles, service_orders, sagas, internal):
+    for router in (health, auth, customers, vehicles, service_orders, sagas, customer, internal):
         app.include_router(router.router)
     return app
 

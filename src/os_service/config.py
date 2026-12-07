@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     jwt_secret_parameter: str | None = None
     jwt_ttl_minutes: int = 60
 
+    # Emissor do token do cliente (lambda-auth): URL do API Gateway (SSM) + caminho do ambiente.
+    # Sem o caminho, as rotas do cliente respondem 401.
+    gateway_url_parameter: str | None = None
+    customer_issuer_path: str | None = None
+
     internal_token: SecretStr | None = None
     internal_token_parameter: str | None = None
 

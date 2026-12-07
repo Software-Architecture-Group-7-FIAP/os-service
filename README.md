@@ -35,7 +35,8 @@ uv run uvicorn os_service.main:app --reload   # API em http://localhost:8000/doc
 | `uv run poe format` | Formata o código |
 | `uv run poe test` | pytest com cobertura (falha abaixo de 80%) |
 | `uv run poe manifests` | Valida a renderização dos overlays Kustomize |
-| `uv run poe check` | lint + formatação + testes + manifests |
+| `uv run poe security` | Bandit e pip-audit |
+| `uv run poe check` | lint + formatação + segurança + testes + manifests |
 | `uv run poe cluster-local` | Cria o cluster k3d `auto-shop` (uma vez por máquina) |
 | `uv run poe deploy-local` | Builda a imagem, importa no k3d e aplica `k8s/overlays/local` |
 | `uv run poe undeploy-local` | Remove os recursos do serviço do cluster local |
@@ -153,6 +154,7 @@ Aplicação manual (CloudShell): `terraform -chdir=infra/terraform init && terra
 | GET | `/health/ready` | Readiness |
 | GET | `/docs` | Swagger UI |
 | POST | `/auth/login` | Login do funcionário (JWT) |
+| GET | `/customer/service-orders[/{id}]` | OS do próprio cliente (JWT emitido pela `lambda-auth`) |
 | POST, GET | `/customers`, `/vehicles` | Cadastro de clientes e veículos |
 | POST, GET | `/service-orders` | Abrir e listar OS |
 | PATCH | `/service-orders/{id}/assign-mechanic`, `/priority`, `/status-override` | Gestão da OS (override bloqueado com saga ativa) |

@@ -230,13 +230,15 @@ class SqlServiceOrderRepository:
 
     def list(self, query: ServiceOrderQuery) -> tuple[list[ServiceOrder], int]:
         statuses = [s.value for s in query.statuses]
-        where = ServiceOrderModel.status.in_(statuses)
+        where = [ServiceOrderModel.status.in_(statuses)]
+        if query.customer_id is not None:
+            where = [*where, ServiceOrderModel.customer_id == query.customer_id]
         total = self._session.scalar(
-            select(func.count()).select_from(ServiceOrderModel).where(where)
+            select(func.count()).select_from(ServiceOrderModel).where(*where)
         )
         rows = self._session.scalars(
             select(ServiceOrderModel)
-            .where(where)
+            .where(*where)
             .order_by(ServiceOrderModel.id.desc())
             .offset((query.page - 1) * query.page_size)
             .limit(query.page_size)
