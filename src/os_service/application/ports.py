@@ -39,10 +39,18 @@ class ServiceOrderQuery:
     customer_id: int | None = None
 
 
+@dataclass(frozen=True)
+class ExecutionTime:
+    finished_orders: int
+    average_seconds: float | None
+
+
 class ServiceOrderRepository(Protocol):
     def add(self, order: ServiceOrder) -> ServiceOrder: ...
     def save(self, order: ServiceOrder) -> ServiceOrder: ...
     def get(self, order_id: int) -> ServiceOrder | None: ...
+
+    def execution_time(self) -> ExecutionTime: ...
 
     def get_for_update(self, order_id: int) -> ServiceOrder | None:
         """Trava a linha ate o fim da transacao. Toda mudanca na OS comeca por aqui."""

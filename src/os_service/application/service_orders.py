@@ -1,5 +1,6 @@
 from os_service.application.ports import (
     CustomerRepository,
+    ExecutionTime,
     SagaRepository,
     ServiceOrderQuery,
     ServiceOrderRepository,
@@ -80,6 +81,9 @@ class ServiceOrderService:
         else:
             statuses = ACTIVE_STATUSES - CLOSED_STATUSES
         return self._orders.list(ServiceOrderQuery(statuses, page, page_size, customer_id))
+
+    def execution_time(self) -> ExecutionTime:
+        return self._orders.execution_time()
 
     def assign_mechanic(
         self, order_id: int, mechanic_name: str, reason: str | None, actor: str

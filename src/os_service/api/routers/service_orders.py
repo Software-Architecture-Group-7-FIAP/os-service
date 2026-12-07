@@ -5,6 +5,7 @@ from fastapi import APIRouter, Query, status
 from os_service.api.deps import CurrentUser, ServiceOrders
 from os_service.api.schemas import (
     AssignMechanicIn,
+    ExecutionTimeOut,
     PriorityIn,
     ServiceOrderCreate,
     ServiceOrderOut,
@@ -41,6 +42,11 @@ def list_orders(
     return ServiceOrderPage(
         items=[_out(o) for o in items], total=total, page=page, page_size=page_size
     )
+
+
+@router.get("/metrics/execution-time", response_model=ExecutionTimeOut)
+def execution_time(service: ServiceOrders, _: CurrentUser) -> ExecutionTimeOut:
+    return ExecutionTimeOut.model_validate(service.execution_time())
 
 
 @router.get("/{order_id}", response_model=ServiceOrderOut)
