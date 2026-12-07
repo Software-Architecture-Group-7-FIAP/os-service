@@ -1,10 +1,13 @@
 """Portas da camada de aplicacao. Os adapters (SQLAlchemy, bcrypt, JWT) as implementam."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
+from os_service.application.messages import Message
 from os_service.domain.customer import Customer
 from os_service.domain.enums import ServiceOrderStatus
+from os_service.domain.saga import ProductLine, Saga
 from os_service.domain.service_order import ServiceOrder
 from os_service.domain.user import User
 from os_service.domain.vehicle import Vehicle
@@ -39,9 +42,52 @@ class ServiceOrderRepository(Protocol):
     def add(self, order: ServiceOrder) -> ServiceOrder: ...
     def save(self, order: ServiceOrder) -> ServiceOrder: ...
     def get(self, order_id: int) -> ServiceOrder | None: ...
+
+    def get_for_update(self, order_id: int) -> ServiceOrder | None:
+        """Trava a linha ate o fim da transacao. Toda mudanca na OS comeca por aqui."""
+        ...
+
     def list(self, query: ServiceOrderQuery) -> tuple[list[ServiceOrder], int]: ...
     def has_active_for_vehicle(self, vehicle_id: int) -> bool: ...
     def exists_for_customer(self, customer_id: int) -> bool: ...
+
+
+class SagaRepository(Protocol):
+    def add(self, saga: Saga) -> None: ...
+    def save(self, saga: Saga) -> None: ...
+    def get(self, saga_id: str) -> Saga | None: ...
+    def latest(self, order_id: int) -> Saga | None: ...
+    def active(self, order_id: int) -> Saga | None: ...
+
+
+class MessageStore(Protocol):
+    def register(self, message_id: str) -> bool:
+        """False se o evento ja foi aplicado."""
+        ...
+
+    def enqueue(self, destination: str, message: Message) -> None:
+        """Grava o comando no outbox, na transacao atual."""
+        ...
+
+
+@dataclass(frozen=True)
+class QuoteLine:
+    kind: str
+    item_id: str
+    name: str
+    quantity: int
+    unit_price: str
+
+
+@dataclass(frozen=True)
+class Quote:
+    lines: tuple[QuoteLine, ...]
+    parts: tuple[ProductLine, ...]
+    total: str
+
+
+class QuoteGateway(Protocol):
+    def quote(self, service_ids: Sequence[str], products: Sequence[ProductLine]) -> Quote: ...
 
 
 class UserRepository(Protocol):

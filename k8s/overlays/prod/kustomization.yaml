@@ -19,6 +19,10 @@ configMapGenerator:
       - OS_DB_MASTER_PASSWORD_PARAMETER=/auto-shop/os-service/db/master-password
       - OS_JWT_SECRET_PARAMETER=/auto-shop/os-service/prod/jwt-secret
       - OS_INTERNAL_TOKEN_PARAMETER=/auto-shop/os-service/prod/internal-token
+      - OS_QUEUE_NAME=auto-shop-os-prod.fifo
+      - OS_BILLING_QUEUE_NAME=auto-shop-billing-prod.fifo
+      - OS_EXECUTION_QUEUE_NAME=auto-shop-execution-prod.fifo
+      - OS_EXECUTION_INTERNAL_TOKEN_PARAMETER=/auto-shop/execution-service/prod/internal-token
       - OS_ADMIN_PASSWORD_PARAMETER=/auto-shop/os-service/prod/admin-password
     options:
       labels:

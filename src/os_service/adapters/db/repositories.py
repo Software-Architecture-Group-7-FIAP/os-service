@@ -219,6 +219,15 @@ class SqlServiceOrderRepository:
         model = self._session.get(ServiceOrderModel, order_id)
         return _order(model) if model else None
 
+    def get_for_update(self, order_id: int) -> ServiceOrder | None:
+        model = self._session.scalar(
+            select(ServiceOrderModel)
+            .where(ServiceOrderModel.id == order_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return _order(model) if model else None
+
     def list(self, query: ServiceOrderQuery) -> tuple[list[ServiceOrder], int]:
         statuses = [s.value for s in query.statuses]
         where = ServiceOrderModel.status.in_(statuses)

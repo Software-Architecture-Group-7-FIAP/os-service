@@ -1,5 +1,6 @@
 from os_service.application.ports import (
     CustomerRepository,
+    SagaRepository,
     ServiceOrderQuery,
     ServiceOrderRepository,
     VehicleRepository,
@@ -17,10 +18,12 @@ class ServiceOrderService:
         orders: ServiceOrderRepository,
         customers: CustomerRepository,
         vehicles: VehicleRepository,
+        sagas: SagaRepository,
     ) -> None:
         self._orders = orders
         self._customers = customers
         self._vehicles = vehicles
+        self._sagas = sagas
 
     def open(
         self,
@@ -42,7 +45,13 @@ class ServiceOrderService:
         return self._orders.add(ServiceOrder.open(customer_id, vehicle_id, priority, actor))
 
     def get(self, order_id: int) -> ServiceOrder:
-        order = self._orders.get(order_id)
+        return self._found(self._orders.get(order_id))
+
+    def _locked(self, order_id: int) -> ServiceOrder:
+        return self._found(self._orders.get_for_update(order_id))
+
+    @staticmethod
+    def _found(order: ServiceOrder | None) -> ServiceOrder:
         if order is None:
             raise NotFoundError("Ordem de serviço não encontrada")
         return order
@@ -69,15 +78,19 @@ class ServiceOrderService:
     def assign_mechanic(
         self, order_id: int, mechanic_name: str, reason: str | None, actor: str
     ) -> ServiceOrder:
-        return self._orders.save(self.get(order_id).assign_mechanic(mechanic_name, reason, actor))
+        order = self._locked(order_id)
+        return self._orders.save(order.assign_mechanic(mechanic_name, reason, actor))
 
     def set_priority(self, order_id: int, priority: Priority) -> ServiceOrder:
-        return self._orders.save(self.get(order_id).set_priority(priority))
+        return self._orders.save(self._locked(order_id).set_priority(priority))
 
     def override_status(
         self, order_id: int, status: ServiceOrderStatus, reason: str, actor: str
     ) -> ServiceOrder:
-        return self._orders.save(self.get(order_id).override_status(status, reason, actor))
+        order = self._locked(order_id)
+        if self._sagas.active(order_id):
+            raise ConflictError("OS com orçamento em andamento: cancele o orçamento antes")
+        return self._orders.save(order.override_status(status, reason, actor))
 
     def deliver(self, order_id: int, actor: str) -> ServiceOrder:
-        return self._orders.save(self.get(order_id).deliver(actor))
+        return self._orders.save(self._locked(order_id).deliver(actor))
