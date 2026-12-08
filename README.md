@@ -185,7 +185,7 @@ Garantias:
 
 Cada mudança de status da OS gera um e-mail, gravado no outbox na mesma transação. O de "Aguardando aprovação" leva o total e o link para aprovar e pagar.
 
-- O serviço só escreve na fila `auto-shop-email-<ambiente>.fifo`. Quem fala com o SES é a Lambda em `infra/notify`, então uma falha no envio não trava a saga.
+- O serviço só escreve na fila `auto-shop-email-<ambiente>.fifo`. Quem fala com o SES é a Lambda em `infra/notify`, então uma falha no SES não trava a saga. E-mails e comandos usam o mesmo outbox, em ordem: só uma falha do próprio SQS atrasa os dois.
 - A conta está no sandbox do SES de propósito: só recebe quem tem o endereço verificado. Destinatário recusado vira aviso no log da Lambda, sem nova tentativa; outras falhas repetem 5 vezes e vão para a DLQ.
 - Os logs nunca levam o endereço nem o texto.
 - No cluster local a fila existe, mas ninguém a consome.
@@ -270,7 +270,7 @@ Por que PostgreSQL: cliente, veículo, OS e histórico são relacionados e têm 
 
 - **Aurora PostgreSQL 16 Serverless v2**: 0 a 1 ACU, pausa após 5 min sem conexão (computação a custo zero quando pausado). Um cluster para `hml` e `prod`; cada ambiente tem banco e usuário próprios, criados pelo bootstrap da aplicação.
 - Subnet group nas subnets privadas da plataforma; SG liberando 5432 só para os nós do k3s.
-- Segredos em SSM SecureString (`/auto-shop/os-service/<ambiente>/{db-password,jwt-secret,internal-token,admin-password}` e `db/master-password`), lidos pelos pods via role da EC2. Policy anexada à role do nó permite ler só `/auto-shop/os-service/*`.
+- Segredos em SSM SecureString (`/auto-shop/os-service/<ambiente>/{db-password,jwt-secret,internal-token,admin-password}` e `db/master-password`), lidos pelos pods via role da EC2. Policy anexada à role do nó permite ler `/auto-shop/os-service/*`, `/auto-shop/platform/gateway-url` e o token interno do execution-service (cotação).
 
 - **Mensageria** por ambiente: tópico `auto-shop-events-<ambiente>.fifo`, fila `auto-shop-os-<ambiente>.fifo` e DLQ (retenção de 14 dias, SSE-SQS). O ARN do tópico fica em `/auto-shop/os-service/<ambiente>/events-topic-arn`. Aplicar antes dos outros serviços.
 
@@ -305,7 +305,17 @@ Swagger:
 | GET | `/service-orders/{id}/saga` | Estado da saga e link de aprovação |
 | POST | `/service-orders/{id}/budget/cancel` | Cancela antes da execução (compensação) |
 | POST | `/service-orders/{id}/deliver` | Entrega da OS finalizada |
-| POST | `/internal/customers/lookup` | Consulta da lambda-auth (token interno) |
+| POST | `/internal/customers/lookup` | Consulta da lambda-auth (token interno). Recebe `document`; devolve o cliente com `id` e `status` (`Ativo` ou não). Sem cadastro: 404 com `code: not_found` |
+
+## Decisões e riscos aceitos
+
+- **IAM por nó, não por pod.** No k3s todos os pods usam a role da EC2, então um pod de hml consegue ler os segredos de prod e os dos outros serviços. Nomes e valores são separados por ambiente, mas o acesso não. Aceito porque é um nó único, de estudo, sem dados reais; o isolamento por serviço está no backlog.
+- **`/internal` e `/docs` respondem no IP público.** O API Gateway não expõe `/internal`, mas a porta 80 da EC2 é aberta, porque o gateway chega por ela. O que protege `/internal` é o `X-Internal-Token` (aleatório, um por serviço e ambiente). Esse trecho é HTTP: o certificado fica na borda.
+- **JWT do funcionário em HS256, com segredo compartilhado pelos 3 serviços.** O authorizer do API Gateway só aceita RSA, então cada serviço valida o token. O token do cliente é RS256, emitido pela `lambda-auth`.
+- **Um papel só.** Todo funcionário logado faz tudo; `OPERATOR` existe no modelo, mas nenhuma rota diferencia papéis. O token vale 60 minutos e não é revogado antes disso.
+- **O link de aprovação fica em texto na saga** (`sagas.approval_url`), porque o painel mostra e copia o link e o e-mail o envia. O billing-service guarda só o hash. O cliente não recebe o link pela consulta por CPF.
+- **Prod sem proteção contra exclusão**: backup de 1 dia, sem snapshot final. O ambiente é de estudo, sem dados reais, e precisa poder ser destruído sem deixar custo.
+- **Primeira criação:** o deploy depende do que o Terraform cria. Num PR que muda os dois, o `apply` espera aprovação e o deploy não espera por ele: aplique antes, ou rode o deploy de novo.
 
 ## Observabilidade
 
