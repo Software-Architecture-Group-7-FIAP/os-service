@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     queue_name: str | None = None
     billing_queue_name: str | None = None
     execution_queue_name: str | None = None
+    # E-mails ao cliente. Sem fila, nenhum e-mail e gravado.
+    email_queue_name: str | None = None
 
     execution_url: str = "http://execution-service"
     execution_internal_token: SecretStr | None = None

@@ -112,9 +112,10 @@ class SagaService:
             case _ if repair_failed and event.type != "BudgetClosed":
                 logger.info("Evento %s ignorado: reparo ja falhou", event.type)
             case "BudgetCreated" if status == S.STARTED:
-                self._orders.save(order.submit_for_approval(ACTOR))
+                # Saga antes da OS: o e-mail da mudanca de status leva o link.
                 url = event.data.get("approval_url")
                 saga = self._save(saga, status=S.AWAITING_APPROVAL, approval_url=url)
+                self._orders.save(order.submit_for_approval(ACTOR))
             case "BudgetApproved" if status == S.AWAITING_APPROVAL:
                 saga = self._approve(order, saga)
             case "BudgetRejected" if status == S.AWAITING_APPROVAL:

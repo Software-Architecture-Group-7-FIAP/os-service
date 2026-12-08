@@ -1,7 +1,7 @@
 """Injecao de dependencias: sessao por requisicao, servicos e autenticacao."""
 
 import secrets
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Annotated
 
 from fastapi import Depends, Header, Request
@@ -40,6 +40,19 @@ def get_session(request: Request) -> Iterator[Session]:
 
 
 SessionDep = Annotated[Session, Depends(get_session)]
+
+
+def get_commit_and_send(request: Request, session: SessionDep) -> Callable[[int], None]:
+    """Commit antes de enviar o outbox da OS: o `get_session` so faria isso depois da resposta."""
+
+    def commit_and_send(order_id: int) -> None:
+        session.commit()
+        request.app.state.runtime.dispatcher.try_drain(order_id)
+
+    return commit_and_send
+
+
+CommitAndSend = Annotated[Callable[[int], None], Depends(get_commit_and_send)]
 
 
 def get_auth_service(request: Request, session: SessionDep) -> AuthService:
@@ -104,9 +117,11 @@ def get_vehicle_service(session: SessionDep) -> VehicleService:
 
 
 def get_service_order_service(request: Request, session: SessionDep) -> ServiceOrderService:
-    customers, vehicles, orders = _repos(session)
-    quotes = request.app.state.runtime.quotes
-    return ServiceOrderService(orders, customers, vehicles, SqlSagaRepository(session), quotes)
+    customers, vehicles, _ = _repos(session)
+    runtime = request.app.state.runtime
+    return ServiceOrderService(
+        runtime.orders(session), customers, vehicles, SqlSagaRepository(session), runtime.quotes
+    )
 
 
 def get_saga_service(request: Request, session: SessionDep) -> SagaService:

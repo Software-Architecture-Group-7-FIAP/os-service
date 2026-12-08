@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -33,7 +34,9 @@ def client(engine: Engine) -> TestClient:
         jwt_secret=SecretStr("jwt-secret-for-tests-0123456789abcdef"),
         internal_token=SecretStr(INTERNAL_TOKEN),
     )
-    return TestClient(create_app(settings, sessionmaker(bind=engine)))
+    app = create_app(settings, sessionmaker(bind=engine))
+    app.state.runtime.__dict__["send"] = Mock()  # sem AWS; os testes da saga trocam
+    return TestClient(app)
 
 
 @pytest.fixture

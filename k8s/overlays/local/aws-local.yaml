@@ -49,7 +49,7 @@ data:
                 }
             ),
         )
-        for service in ("os", "billing", "execution")
+        for service in ("os", "billing", "execution", "email")
     }
     topic = sns.create_topic(
         Name="auto-shop-events-local.fifo", Attributes={"FifoTopic": "true"}
