@@ -12,3 +12,4 @@ coverage.xml
 *.tfstate.*
 *.tfplan
 tfplan
+*.zip

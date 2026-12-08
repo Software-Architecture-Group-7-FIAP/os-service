@@ -27,3 +27,9 @@ variable "seconds_until_auto_pause" {
   type        = number
   default     = 300
 }
+
+variable "domain" {
+  description = "Dominio do remetente dos e-mails."
+  type        = string
+  default     = "oficina-workshop.com.br"
+}
