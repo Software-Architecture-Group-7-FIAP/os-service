@@ -3,11 +3,13 @@
 Imutavel: cada operacao devolve uma nova instancia com a transicao registrada no historico.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
 from os_service.domain.enums import Priority, ServiceOrderStatus
 from os_service.domain.exceptions import ValidationError
+from os_service.domain.saga import ProductLine
 from os_service.domain.validators import required_text
 
 S = ServiceOrderStatus
@@ -73,6 +75,9 @@ class ServiceOrder:
     finished_at: datetime | None = None
     created_at: datetime | None = None
     history: tuple[StatusTransition, ...] = ()
+    # Pedido do cliente na abertura; o orcamento parte daqui.
+    service_ids: tuple[str, ...] = ()
+    products: tuple[ProductLine, ...] = ()
 
     @classmethod
     def open(
@@ -81,6 +86,8 @@ class ServiceOrder:
         vehicle_id: int,
         priority: Priority = Priority.NORMAL,
         actor: str | None = None,
+        service_ids: Sequence[str] = (),
+        products: Sequence[ProductLine] = (),
     ) -> "ServiceOrder":
         opened = StatusTransition(S.RECEBIDA, S.RECEBIDA, "opened", actor=actor)
         return cls(
@@ -89,6 +96,8 @@ class ServiceOrder:
             vehicle_id=vehicle_id,
             priority=Priority(priority),
             history=(opened,),
+            service_ids=tuple(service_ids),
+            products=tuple(products),
         )
 
     @property

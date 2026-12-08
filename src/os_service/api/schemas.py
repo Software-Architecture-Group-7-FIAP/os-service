@@ -93,7 +93,25 @@ class VehicleOut(_Out):
     created_at: datetime | None
 
 
-class ServiceOrderCreate(BaseModel):
+class ProductLineIn(BaseModel):
+    product_id: str = Field(min_length=1, max_length=64)
+    quantity: int = Field(ge=1, le=10_000)
+
+    def to_domain(self) -> ProductLine:
+        return ProductLine(self.product_id, self.quantity)
+
+
+class BudgetRequestIn(BaseModel):
+    service_ids: list[str] = Field(default=[], max_length=50)
+    products: list[ProductLineIn] = Field(default=[], max_length=50)
+
+
+class ProductLineOut(_Out):
+    product_id: str
+    quantity: int
+
+
+class ServiceOrderCreate(BudgetRequestIn):
     customer_id: int
     vehicle_id: int
     priority: Priority = Priority.NORMAL
@@ -133,6 +151,8 @@ class ServiceOrderOut(_Out):
     finished_at: datetime | None
     created_at: datetime | None
     history: list[TransitionOut]
+    service_ids: list[str]
+    products: list[ProductLineOut]
 
 
 class CustomerOrderOut(_Out):
@@ -165,19 +185,6 @@ class ExecutionTimeOut(_Out):
 
     finished_orders: int
     average_seconds: float | None
-
-
-class ProductLineIn(BaseModel):
-    product_id: str = Field(min_length=1, max_length=64)
-    quantity: int = Field(ge=1, le=10_000)
-
-    def to_domain(self) -> ProductLine:
-        return ProductLine(self.product_id, self.quantity)
-
-
-class BudgetRequestIn(BaseModel):
-    service_ids: list[str] = Field(default=[], max_length=50)
-    products: list[ProductLineIn] = Field(default=[], max_length=50)
 
 
 class BudgetCancelIn(BaseModel):

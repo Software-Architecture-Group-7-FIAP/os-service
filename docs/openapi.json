@@ -853,6 +853,7 @@
           "service-orders"
         ],
         "summary": "Open Order",
+        "description": "Servicos e pecas sao opcionais: ficam guardados para o orcamento, feito no diagnostico.",
         "operationId": "open_order_service_orders_post",
         "security": [
           {
@@ -2091,6 +2092,24 @@
         ],
         "title": "ProductLineIn"
       },
+      "ProductLineOut": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "title": "Product Id"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_id",
+          "quantity"
+        ],
+        "title": "ProductLineOut"
+      },
       "SagaOut": {
         "properties": {
           "id": {
@@ -2179,6 +2198,24 @@
       },
       "ServiceOrderCreate": {
         "properties": {
+          "service_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Service Ids",
+            "default": []
+          },
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/ProductLineIn"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Products",
+            "default": []
+          },
           "customer_id": {
             "type": "integer",
             "title": "Customer Id"
@@ -2272,6 +2309,20 @@
             },
             "type": "array",
             "title": "History"
+          },
+          "service_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Service Ids"
+          },
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/ProductLineOut"
+            },
+            "type": "array",
+            "title": "Products"
           }
         },
         "type": "object",
@@ -2285,7 +2336,9 @@
           "started_at",
           "finished_at",
           "created_at",
-          "history"
+          "history",
+          "service_ids",
+          "products"
         ],
         "title": "ServiceOrderOut"
       },

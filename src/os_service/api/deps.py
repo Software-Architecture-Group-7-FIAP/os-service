@@ -103,9 +103,10 @@ def get_vehicle_service(session: SessionDep) -> VehicleService:
     return VehicleService(vehicles, customers, orders)
 
 
-def get_service_order_service(session: SessionDep) -> ServiceOrderService:
+def get_service_order_service(request: Request, session: SessionDep) -> ServiceOrderService:
     customers, vehicles, orders = _repos(session)
-    return ServiceOrderService(orders, customers, vehicles, SqlSagaRepository(session))
+    quotes = request.app.state.runtime.quotes
+    return ServiceOrderService(orders, customers, vehicles, SqlSagaRepository(session), quotes)
 
 
 def get_saga_service(request: Request, session: SessionDep) -> SagaService:
