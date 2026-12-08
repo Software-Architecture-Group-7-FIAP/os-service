@@ -105,7 +105,12 @@ class SagaService:
 
     def _apply(self, event: Message, order: ServiceOrder, saga: Saga) -> SagaStatus:
         status = saga.status
+        # Reparo que falhou: a OS segue em execucao ate o reembolso. Respostas atrasadas da oficina
+        # a um cancelamento anterior nao valem mais.
+        repair_failed = status == S.COMPENSATING and order.status == ServiceOrderStatus.EM_EXECUCAO
         match event.type:
+            case _ if repair_failed and event.type != "BudgetClosed":
+                logger.info("Evento %s ignorado: reparo ja falhou", event.type)
             case "BudgetCreated" if status == S.STARTED:
                 self._orders.save(order.submit_for_approval(ACTOR))
                 url = event.data.get("approval_url")
@@ -140,6 +145,10 @@ class SagaService:
                     order, saga = self._begin(event, order, saga)
                 self._orders.save(order.finish_execution(event.occurred_at, ACTOR))
                 saga = self._save(saga, status=S.COMPLETED)
+            case "ExecutionFailed" if status in {S.QUEUED, S.COMPENSATING, S.EXECUTING}:
+                if status != S.EXECUTING:
+                    _, saga = self._begin(event, order, saga)
+                saga = self._fail_repair(event, saga)
             case "ExecutionCancelled" if status == S.COMPENSATING:
                 self._send(BILLING, "CloseBudget", saga)
             case "BudgetClosed" if status == S.COMPENSATING:
@@ -171,6 +180,12 @@ class SagaService:
     def _compensate(self, saga: Saga, reason: str) -> Saga:
         """Primeiro a oficina (fila e estoque); so depois o billing cancela ou reembolsa."""
         self._send(EXECUTION, "CancelExecution", saga)
+        return self._save(saga, status=S.COMPENSATING, failure_reason=reason)
+
+    def _fail_repair(self, event: Message, saga: Saga) -> Saga:
+        """A oficina ja liberou as pecas; falta cancelar ou reembolsar o orcamento."""
+        self._send(BILLING, "CloseBudget", saga)
+        reason = f"Reparo não concluído: {event.data.get('reason')}"
         return self._save(saga, status=S.COMPENSATING, failure_reason=reason)
 
     def _close(self, event: Message, order: ServiceOrder, saga: Saga) -> Saga:

@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 Send = Callable[[str, Message], None]
 # Eventos que podem ter devolvido estoque a outras OS.
-STOCK_EVENTS = frozenset({"StockReplenished", "ExecutionCancelled"})
+STOCK_EVENTS = frozenset({"StockReplenished", "ExecutionCancelled", "ExecutionFailed"})
 
 
 class OutboxDispatcher:

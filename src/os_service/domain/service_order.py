@@ -20,7 +20,7 @@ ALLOWED_TRANSITIONS: dict[ServiceOrderStatus, frozenset[ServiceOrderStatus]] = {
         {S.EM_EXECUCAO, S.AGUARDANDO_APROVACAO, S.AGUARDANDO_COMPRA, S.EM_DIAGNOSTICO}
     ),
     S.AGUARDANDO_COMPRA: frozenset({S.AGUARDANDO_INICIO, S.AGUARDANDO_APROVACAO, S.EM_DIAGNOSTICO}),
-    S.EM_EXECUCAO: frozenset({S.FINALIZADA}),
+    S.EM_EXECUCAO: frozenset({S.FINALIZADA, S.EM_DIAGNOSTICO}),
     S.FINALIZADA: frozenset({S.ENTREGUE}),
     S.ENTREGUE: frozenset(),
 }
@@ -31,6 +31,18 @@ BREAK_GLASS_STATUSES = frozenset(
 )
 CLOSED_STATUSES = frozenset({S.FINALIZADA, S.ENTREGUE})
 ACTIVE_STATUSES = frozenset(S) - {S.ENTREGUE}
+# Ordem da listagem (enunciado da Fase 2: execucao, aprovacao, diagnostico, recebida). Os status
+# criados depois entram na posicao em que o carro esta no fluxo; as encerradas vao para o fim.
+LISTING_ORDER = (
+    S.EM_EXECUCAO,
+    S.AGUARDANDO_INICIO,
+    S.AGUARDANDO_COMPRA,
+    S.AGUARDANDO_APROVACAO,
+    S.EM_DIAGNOSTICO,
+    S.RECEBIDA,
+    S.FINALIZADA,
+    S.ENTREGUE,
+)
 
 
 def _now() -> datetime:
