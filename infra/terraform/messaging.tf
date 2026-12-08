@@ -90,7 +90,7 @@ data "aws_iam_policy_document" "messaging" {
     sid     = "SendCommands"
     actions = ["sqs:GetQueueUrl", "sqs:SendMessage"]
     resources = [
-      for pair in setproduct(["billing", "execution"], var.environments) :
+      for pair in setproduct(["billing", "execution", "email"], var.environments) :
       "arn:aws:sqs:${var.region}:${data.aws_caller_identity.current.account_id}:auto-shop-${pair[0]}-${pair[1]}.fifo"
     ]
   }
