@@ -274,7 +274,7 @@ Por que PostgreSQL: cliente, veículo, OS e histórico são relacionados e têm 
 
 - **Mensageria** por ambiente: tópico `auto-shop-events-<ambiente>.fifo`, fila `auto-shop-os-<ambiente>.fifo` e DLQ (retenção de 14 dias, SSE-SQS). O ARN do tópico fica em `/auto-shop/os-service/<ambiente>/events-topic-arn`. Aplicar antes dos outros serviços.
 
-Aplicação manual (CloudShell): `terraform -chdir=infra/terraform init && terraform -chdir=infra/terraform apply`.
+Aplicação pela pipeline: o merge em `develop` que muda o Terraform roda o `plan`, espera aprovação no environment `infra` e aplica exatamente aquele plano.
 
 ## Endpoints
 
