@@ -39,6 +39,8 @@ def test_internal_lookup_requires_shared_token(client: TestClient, auth: dict[st
     assert client.post("/internal/customers/lookup", json=body).status_code == 401
     wrong = {"X-Internal-Token": "errado"}
     assert client.post("/internal/customers/lookup", json=body, headers=wrong).status_code == 401
+    accented = {"X-Internal-Token": "é".encode()}
+    assert client.post("/internal/customers/lookup", json=body, headers=accented).status_code == 401
     ok = client.post(
         "/internal/customers/lookup", json=body, headers={"X-Internal-Token": INTERNAL_TOKEN}
     )
