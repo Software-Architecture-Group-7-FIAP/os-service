@@ -265,7 +265,7 @@ Aplicação manual (CloudShell): `terraform -chdir=infra/terraform init && terra
 Swagger:
 
 - [Sempre disponível](https://petstore.swagger.io/?url=https://raw.githubusercontent.com/Software-Architecture-Group-7-FIAP/os-service/main/docs/openapi.json), só para leitura. Usa o `docs/openapi.json`, e um teste garante que ele acompanha o código.
-- [hml](https://75upbp6sjc.execute-api.us-east-1.amazonaws.com/hml/os-service/docs) e [prod](https://75upbp6sjc.execute-api.us-east-1.amazonaws.com/prod/os-service/docs), com a plataforma ligada.
+- [hml](https://api.oficina-workshop.com.br/hml/os-service/docs) e [prod](https://api.oficina-workshop.com.br/prod/os-service/docs), com a plataforma ligada.
 
 | Método | Caminho | Descrição |
 |---|---|---|
