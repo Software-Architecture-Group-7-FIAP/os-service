@@ -56,7 +56,7 @@ cmd = "python scripts/openapi.py"
 
 [tool.poe.tasks.security]
 help = "Analise estatica (Bandit) e vulnerabilidades nas dependencias (pip-audit)"
-sequence = [{ cmd = "bandit -q -r src" }, { cmd = "pip-audit --skip-editable" }]
+sequence = [{ cmd = "bandit -q -r src infra" }, { cmd = "pip-audit --skip-editable" }]
 
 [tool.poe.tasks.manifests]
 help = "Valida a renderizacao de todos os overlays Kustomize"
