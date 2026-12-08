@@ -121,6 +121,44 @@ def test_cancel_loses_to_started_execution(saga: Driver, answer: str) -> None:
     assert saga.receive("ExecutionFinished") == ("Finalizada", "COMPLETED")
 
 
+def test_failed_repair_refunds_and_returns_to_diagnosis(saga: Driver) -> None:
+    saga.request_budget()
+    saga.receive(*QUEUED, "ExecutionStarted")
+
+    assert saga.receive("ExecutionFailed") == ("Em execução", "COMPENSATING")
+    assert saga.outbound.kinds[-1] == "billing:CloseBudget"
+    assert "execution:CancelExecution" not in saga.outbound.kinds  # a oficina ja liberou as pecas
+    assert saga.receive("BudgetClosed") == ("Em diagnóstico", "COMPENSATED")
+
+    reason = "Reparo não concluído: bloco trincado (orçamento: Cancelado)"
+    assert saga.saga["failure_reason"] == reason
+    assert saga.request_budget() == 202
+
+
+@pytest.mark.parametrize(
+    "late", ["ExecutionStarted", "ExecutionCancelRejected", "ExecutionCancelled", "ExecutionFailed"]
+)
+def test_late_workshop_events_do_not_disturb_a_failed_repair(saga: Driver, late: str) -> None:
+    """Admin cancela enquanto a oficina inicia e falha; as respostas chegam fora de ordem."""
+    saga.request_budget()
+    saga.receive(*QUEUED)
+    saga.post("budget/cancel", reason="desistiu")
+
+    assert saga.receive("ExecutionFailed", late) == ("Em execução", "COMPENSATING")
+    assert saga.outbound.kinds.count("billing:CloseBudget") == 1
+    assert saga.receive("BudgetClosed", late) == ("Em diagnóstico", "COMPENSATED")
+
+
+def test_failed_repair_converges_when_the_cancel_reply_comes_first(saga: Driver) -> None:
+    saga.request_budget()
+    saga.receive(*QUEUED)
+    saga.post("budget/cancel", reason="desistiu")
+
+    saga.receive("ExecutionCancelled", "ExecutionStarted", "BudgetClosed", "ExecutionFailed")
+
+    assert saga.receive("BudgetClosed") == ("Em diagnóstico", "COMPENSATED")
+
+
 def test_finished_before_started_applies_both(saga: Driver) -> None:
     saga.request_budget()
 
@@ -153,7 +191,16 @@ def test_restock_before_the_shortage_event_is_not_lost(saga: Driver) -> None:
     assert saga.outbound.kinds.count("execution:ReserveStock") == 2
 
 
-def test_stock_released_by_one_order_is_offered_to_another(saga: Driver) -> None:
+@pytest.mark.parametrize(
+    "release",
+    [
+        ("PaymentRefused", "ExecutionCancelled"),
+        ("BudgetPaid", "ExecutionStarted", "ExecutionFailed"),
+    ],
+)
+def test_stock_released_by_one_order_is_offered_to_another(
+    saga: Driver, release: tuple[str, ...]
+) -> None:
     first = saga.order_id
     saga.request_budget()
     saga.receive(*APPROVED, "StockReserved")
@@ -162,7 +209,7 @@ def test_stock_released_by_one_order_is_offered_to_another(saga: Driver) -> None
     saga.receive(*APPROVED, "StockShortage")
     second, saga.order_id = saga.order_id, first
 
-    saga.receive("PaymentRefused", "ExecutionCancelled")
+    saga.receive(*release)
 
     assert saga.outbound.sent[-1][1].type == "ReserveStock"
     assert saga.outbound.sent[-1][1].service_order_id == second

@@ -144,6 +144,10 @@ sequenceDiagram
     E-)OS: ExecutionCancelled
     OS-)B: CloseBudget (cancela ou reembolsa)
     B-)OS: BudgetClosed
+    Note over OS,E: Falha no reparo
+    E-)OS: ExecutionFailed (peças já liberadas)
+    OS-)B: CloseBudget (reembolsa)
+    B-)OS: BudgetClosed
 ```
 
 Comandos vão direto para a fila de cada serviço; eventos voltam por um tópico SNS que alimenta a fila do os-service.
@@ -157,7 +161,7 @@ Comandos vão direto para a fila de cada serviço; eventos voltam por um tópico
 | `EXECUTING` / `COMPLETED` | Reparo iniciado / finalizado |
 | `COMPENSATING` / `COMPENSATED` | Desfazendo / desfeito; a OS volta a "Em diagnóstico" e aceita novo orçamento |
 
-O fluxo completo está em BDD (`tests/bdd/saga.feature`): OS paga e entregue, e pagamento recusado com compensação. Rodar só ele: `uv run pytest tests/bdd --no-cov -v`.
+O fluxo completo está em BDD (`tests/bdd/saga.feature`): OS paga e entregue, pagamento recusado e reparo impossível, os dois últimos com compensação. Rodar só ele: `uv run pytest tests/bdd --no-cov -v`.
 
 ### ADR: saga orquestrada
 
@@ -171,7 +175,7 @@ Garantias:
 - **Nada se perde**: OS, saga e comandos são gravados na mesma transação (outbox) e enviados após o commit. Uma queda no meio é retomada na partida do pod.
 - **Nada duplica**: eventos aplicados ficam em `processed_messages`; os comandos são idempotentes nos outros serviços.
 - **Ordem por OS**: filas FIFO com grupo = id da OS e trava na linha da OS ao aplicar e ao enviar. Uma reserva atrasada nunca roda depois da liberação.
-- **Compensação única**: `CancelExecution` e depois `CloseBudget`. Se a oficina já começou, o cancelamento é recusado e a saga segue, sem reembolso.
+- **Compensação única**: `CancelExecution` e depois `CloseBudget`. Se a oficina já começou, o cancelamento é recusado e a saga segue. Se ela não consegue concluir, `ExecutionFailed` libera as peças e o `CloseBudget` reembolsa.
 - **Falha persistente**: 5 tentativas e DLQ. A saga fica visível em `COMPENSATING` e o redrive conclui.
 - **Sem timeout automático**: um timer consultaria o Aurora e impediria a pausa. Pagamento abandonado ou execução que não começa são encerrados pelo admin em `POST /service-orders/{id}/budget/cancel`.
 - **Consumidor numa thread da API**, em vez de outro Deployment: economiza pods no nó único. O banco só é tocado quando chega mensagem.

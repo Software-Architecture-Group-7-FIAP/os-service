@@ -1,7 +1,7 @@
 # language: pt
 Funcionalidade: Saga do orçamento, pagamento e execução da OS
   O os-service coordena o billing-service e o execution-service por mensagens.
-  Se um passo falha antes do reparo, os anteriores são desfeitos.
+  Se um passo falha, inclusive o reparo, os anteriores são desfeitos.
 
   Contexto:
     Dado uma OS em diagnóstico com mecânico atribuído
@@ -23,6 +23,15 @@ Funcionalidade: Saga do orçamento, pagamento e execução da OS
     Quando o pagamento é recusado
     Então a oficina recebe a ordem de liberar o estoque
     Quando a oficina confirma a liberação
+    Então o billing-service recebe a ordem de encerrar o orçamento
+    Quando o billing-service confirma o encerramento
+    Então a OS fica "Em diagnóstico" e a saga "COMPENSATED"
+    E o atendente pode pedir um novo orçamento
+
+  Cenário: Reparo impossível reembolsa o cliente
+    Dado que o estoque foi reservado
+    E que o pagamento foi aprovado
+    Quando a oficina inicia o reparo e não consegue concluir
     Então o billing-service recebe a ordem de encerrar o orçamento
     Quando o billing-service confirma o encerramento
     Então a OS fica "Em diagnóstico" e a saga "COMPENSATED"

@@ -96,6 +96,7 @@ class Driver:
         data = {
             "BudgetCreated": {"approval_url": "https://pay.test/x"},
             "BudgetClosed": {"budget_status": "Cancelado"},
+            "ExecutionFailed": {"reason": "bloco trincado"},
         }
         for kind in kinds:
             self.runtime.consumer.handle(self.event(kind, **data.get(kind, {})))
