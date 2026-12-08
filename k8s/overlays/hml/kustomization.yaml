@@ -26,6 +26,7 @@ configMapGenerator:
       - OS_QUEUE_NAME=auto-shop-os-hml.fifo
       - OS_BILLING_QUEUE_NAME=auto-shop-billing-hml.fifo
       - OS_EXECUTION_QUEUE_NAME=auto-shop-execution-hml.fifo
+      - OS_EMAIL_QUEUE_NAME=auto-shop-email-hml.fifo
       - OS_EXECUTION_INTERNAL_TOKEN_PARAMETER=/auto-shop/execution-service/hml/internal-token
       - OS_ADMIN_PASSWORD_PARAMETER=/auto-shop/os-service/hml/admin-password
     options:

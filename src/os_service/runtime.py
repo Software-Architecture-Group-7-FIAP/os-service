@@ -11,13 +11,18 @@ import jwt
 from botocore.config import Config
 from sqlalchemy.orm import Session, sessionmaker
 
-from os_service.adapters.db.repositories import SqlCustomerRepository, SqlServiceOrderRepository
+from os_service.adapters.db.repositories import (
+    SqlCustomerRepository,
+    SqlServiceOrderRepository,
+    SqlVehicleRepository,
+)
 from os_service.adapters.db.saga_repo import SqlMessageStore, SqlSagaRepository
 from os_service.adapters.db.session import build_engine, build_session_factory
 from os_service.adapters.dispatcher import EventConsumer, OutboxDispatcher, Send
 from os_service.adapters.execution_client import ExecutionClient
 from os_service.adapters.messaging import SqsSender, SqsWorker, run_forever
 from os_service.adapters.security import CustomerTokenVerifier
+from os_service.application.customer_emails import CustomerEmails
 from os_service.application.ports import QuoteGateway
 from os_service.application.saga import SagaService
 from os_service.config import Settings, resolve
@@ -63,9 +68,20 @@ class Runtime:
     def quotes(self) -> QuoteGateway:
         return ExecutionClient(self.settings.execution_url, self._execution_token)
 
+    def orders(self, session: Session) -> SqlServiceOrderRepository:
+        if self.settings.email_queue_name is None:
+            return SqlServiceOrderRepository(session)
+        emails = CustomerEmails(
+            SqlCustomerRepository(session),
+            SqlVehicleRepository(session),
+            SqlSagaRepository(session),
+            SqlMessageStore(session),
+        )
+        return SqlServiceOrderRepository(session, emails.status_changed)
+
     def saga_service(self, session: Session) -> SagaService:
         return SagaService(
-            SqlServiceOrderRepository(session),
+            self.orders(session),
             SqlCustomerRepository(session),
             SqlSagaRepository(session),
             SqlMessageStore(session),
@@ -84,7 +100,11 @@ class Runtime:
     @cached_property
     def send(self) -> Send:
         settings = self.settings
-        names = {"billing": settings.billing_queue_name, "execution": settings.execution_queue_name}
+        names = {
+            "billing": settings.billing_queue_name,
+            "execution": settings.execution_queue_name,
+            "email": settings.email_queue_name,
+        }
         # Resolvida no primeiro envio: fila ainda inexistente vira nova tentativa.
         return SqsSender(self._sqs, lru_cache(lambda to: self._queue_url(names[to])))
 

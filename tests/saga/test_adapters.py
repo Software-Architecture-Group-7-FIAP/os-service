@@ -81,7 +81,7 @@ def queues(monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, str]]:
             name: sqs.create_queue(
                 QueueName=f"{name}.fifo", Attributes={"FifoQueue": "true", "VisibilityTimeout": "0"}
             )["QueueUrl"]
-            for name in ("os", "billing", "execution")
+            for name in ("os", "billing", "execution", "email")
         }
 
 
@@ -100,6 +100,7 @@ SETTINGS = Settings(
     queue_name="os.fifo",
     billing_queue_name="billing.fifo",
     execution_queue_name="execution.fifo",
+    email_queue_name="email.fifo",
 )
 
 
@@ -107,7 +108,8 @@ def test_commands_reach_the_queue_and_events_are_consumed(
     saga: Driver, queues: dict[str, str]
 ) -> None:
     runtime = saga.runtime
-    del runtime.__dict__["send"]
+    for cached in ("send", "dispatcher"):
+        del runtime.__dict__[cached]
     runtime.settings = runtime.settings.model_copy(update=SETTINGS.model_dump(exclude_unset=True))
     saga.request_budget()
     assert [m["type"] for m in _bodies(queues["billing"])] == ["CreateBudget"]
@@ -119,6 +121,7 @@ def test_commands_reach_the_queue_and_events_are_consumed(
 
     assert saga.state == ("Aguardando aprovação", "AWAITING_APPROVAL")
     assert _bodies(queues["os"]) == []
+    assert "https://pay.test/y" in _bodies(queues["email"])[0]["data"]["text"]
 
 
 def test_invalid_event_stays_in_queue(saga: Driver, queues: dict[str, str]) -> None:

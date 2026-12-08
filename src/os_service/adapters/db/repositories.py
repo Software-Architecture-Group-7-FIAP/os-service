@@ -1,5 +1,6 @@
 """Repositorios SQLAlchemy: traduzem modelos <-> entidades imutaveis do dominio."""
 
+from collections.abc import Callable
 from dataclasses import asdict
 from datetime import UTC, datetime
 
@@ -222,8 +223,13 @@ def _report(order: ServiceOrder, saved: int) -> None:
 
 
 class SqlServiceOrderRepository:
-    def __init__(self, session: Session) -> None:
+    def __init__(
+        self,
+        session: Session,
+        on_status_change: Callable[[ServiceOrder], None] = lambda _: None,
+    ) -> None:
         self._session = session
+        self._on_status_change = on_status_change
 
     def add(self, order: ServiceOrder) -> ServiceOrder:
         model = ServiceOrderModel(
@@ -240,10 +246,12 @@ class SqlServiceOrderRepository:
         self._session.flush()
         added = _order(model)
         _report(added, 0)
+        self._on_status_change(added)
         return added
 
     def save(self, order: ServiceOrder) -> ServiceOrder:
         model = self._session.get_one(ServiceOrderModel, order.id)
+        changed = model.status != order.status.value
         model.status = order.status.value
         model.priority = order.priority.value
         model.mechanic_name = order.mechanic_name
@@ -254,6 +262,8 @@ class SqlServiceOrderRepository:
         model.history.extend(_history_row(e) for e in order.history[saved:])
         self._session.flush()
         _report(order, saved)
+        if changed:
+            self._on_status_change(order)
         return _order(model)
 
     def get(self, order_id: int) -> ServiceOrder | None:

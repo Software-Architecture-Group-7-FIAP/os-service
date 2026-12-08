@@ -25,6 +25,7 @@ flowchart LR
     end
     db --> aurora[(Aurora PostgreSQL)]
     disp --> cmd[[filas do billing e do execution]]
+    disp --> mail[[fila auto-shop-email]] --> notify([Lambda notify]) --> ses([Amazon SES])
     ec -- REST --> exec([execution-service])
     ev[[fila auto-shop-os]] --> msg
 ```
@@ -179,6 +180,15 @@ Garantias:
 - **Falha persistente**: 5 tentativas e DLQ. A saga fica visível em `COMPENSATING` e o redrive conclui.
 - **Sem timeout automático**: um timer consultaria o Aurora e impediria a pausa. Pagamento abandonado ou execução que não começa são encerrados pelo admin em `POST /service-orders/{id}/budget/cancel`.
 - **Consumidor numa thread da API**, em vez de outro Deployment: economiza pods no nó único. O banco só é tocado quando chega mensagem.
+
+## E-mail ao cliente
+
+Cada mudança de status da OS gera um e-mail, gravado no outbox na mesma transação. O de "Aguardando aprovação" leva o total e o link para aprovar e pagar.
+
+- O serviço só escreve na fila `auto-shop-email-<ambiente>.fifo`. Quem fala com o SES é a Lambda em `infra/notify`, então uma falha no envio não trava a saga.
+- A conta está no sandbox do SES de propósito: só recebe quem tem o endereço verificado. Destinatário recusado vira aviso no log da Lambda, sem nova tentativa; outras falhas repetem 5 vezes e vão para a DLQ.
+- Os logs nunca levam o endereço nem o texto.
+- No cluster local a fila existe, mas ninguém a consome.
 
 ## Modelo de dados (PostgreSQL)
 

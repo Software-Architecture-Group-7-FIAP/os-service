@@ -16,6 +16,7 @@ configMapGenerator:
       - OS_QUEUE_NAME=auto-shop-os-local.fifo
       - OS_BILLING_QUEUE_NAME=auto-shop-billing-local.fifo
       - OS_EXECUTION_QUEUE_NAME=auto-shop-execution-local.fifo
+      - OS_EMAIL_QUEUE_NAME=auto-shop-email-local.fifo
     options:
       labels:
         app.kubernetes.io/name: os-service

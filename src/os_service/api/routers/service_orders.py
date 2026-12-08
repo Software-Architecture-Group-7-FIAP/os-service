@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, status
 
-from os_service.api.deps import CurrentUser, ServiceOrders
+from os_service.api.deps import CommitAndSend, CurrentUser, ServiceOrders
 from os_service.api.schemas import (
     AssignMechanicIn,
     ExecutionTimeOut,
@@ -24,7 +24,7 @@ def _out(order: ServiceOrder) -> ServiceOrderOut:
 
 @router.post("", response_model=ServiceOrderOut, status_code=status.HTTP_201_CREATED)
 def open_order(
-    body: ServiceOrderCreate, service: ServiceOrders, user: CurrentUser
+    body: ServiceOrderCreate, service: ServiceOrders, send: CommitAndSend, user: CurrentUser
 ) -> ServiceOrderOut:
     """Servicos e pecas sao opcionais: ficam guardados para o orcamento, feito no diagnostico."""
     order = service.open(
@@ -35,7 +35,9 @@ def open_order(
         body.service_ids,
         [line.to_domain() for line in body.products],
     )
-    return _out(order)
+    out = _out(order)
+    send(out.id)
+    return out
 
 
 @router.get("", response_model=ServiceOrderPage)
@@ -65,9 +67,15 @@ def get(order_id: int, service: ServiceOrders, _: CurrentUser) -> ServiceOrderOu
 
 @router.patch("/{order_id}/assign-mechanic", response_model=ServiceOrderOut)
 def assign_mechanic(
-    order_id: int, body: AssignMechanicIn, service: ServiceOrders, user: CurrentUser
+    order_id: int,
+    body: AssignMechanicIn,
+    service: ServiceOrders,
+    send: CommitAndSend,
+    user: CurrentUser,
 ) -> ServiceOrderOut:
-    return _out(service.assign_mechanic(order_id, body.mechanic_name, body.reason, user.username))
+    order = service.assign_mechanic(order_id, body.mechanic_name, body.reason, user.username)
+    send(order_id)
+    return _out(order)
 
 
 @router.patch("/{order_id}/priority", response_model=ServiceOrderOut)
@@ -79,11 +87,21 @@ def set_priority(
 
 @router.patch("/{order_id}/status-override", response_model=ServiceOrderOut)
 def override_status(
-    order_id: int, body: StatusOverrideIn, service: ServiceOrders, user: CurrentUser
+    order_id: int,
+    body: StatusOverrideIn,
+    service: ServiceOrders,
+    send: CommitAndSend,
+    user: CurrentUser,
 ) -> ServiceOrderOut:
-    return _out(service.override_status(order_id, body.status, body.reason, user.username))
+    order = service.override_status(order_id, body.status, body.reason, user.username)
+    send(order_id)
+    return _out(order)
 
 
 @router.post("/{order_id}/deliver", response_model=ServiceOrderOut)
-def deliver(order_id: int, service: ServiceOrders, user: CurrentUser) -> ServiceOrderOut:
-    return _out(service.deliver(order_id, user.username))
+def deliver(
+    order_id: int, service: ServiceOrders, send: CommitAndSend, user: CurrentUser
+) -> ServiceOrderOut:
+    order = service.deliver(order_id, user.username)
+    send(order_id)
+    return _out(order)

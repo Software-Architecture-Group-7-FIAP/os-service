@@ -26,12 +26,16 @@ class FakeQuotes:
 @dataclass
 class Outbound:
     sent: list[tuple[str, Message]] = field(default_factory=list)
+    emails: list[Message] = field(default_factory=list)
     down: bool = False
 
     def __call__(self, destination: str, message: Message) -> None:
         if self.down:
             raise ConnectionError("SQS fora do ar")
-        self.sent = [*self.sent, (destination, message)]
+        if destination == "email":
+            self.emails = [*self.emails, message]
+        else:
+            self.sent = [*self.sent, (destination, message)]
 
     @property
     def kinds(self) -> list[str]:
