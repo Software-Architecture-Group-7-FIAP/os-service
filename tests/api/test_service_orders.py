@@ -1,7 +1,11 @@
+from unittest.mock import Mock
+
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, update
 
 from os_service.adapters.db.models import ServiceOrderModel
+from os_service.domain.exceptions import NotFoundError
+from os_service.domain.saga import ProductLine
 from tests.api.test_customers_vehicles import OTHER_CPF, _customer, _vehicle
 
 
@@ -26,6 +30,7 @@ def test_open_and_manage_order(client: TestClient, auth: dict[str, str]) -> None
     order = client.get(f"/service-orders/{oid}", headers=auth).json()
     assert order["status"] == "Recebida"
     assert order["history"][0]["actor"] == "admin"
+    assert (order["service_ids"], order["products"]) == ([], [])
 
     assigned = client.patch(
         f"/service-orders/{oid}/assign-mechanic", json={"mechanic_name": "João"}, headers=auth
@@ -48,6 +53,25 @@ def test_open_and_manage_order(client: TestClient, auth: dict[str, str]) -> None
 
     not_finished = client.post(f"/service-orders/{oid}/deliver", headers=auth)
     assert not_finished.status_code == 422
+
+
+def test_open_with_services_and_parts_checks_the_catalog(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    cid, vid = _setup(client, auth)
+    items = {"service_ids": ["s1"], "products": [{"product_id": "p1", "quantity": 2}]}
+    body = {"customer_id": cid, "vehicle_id": vid, **items}
+    quotes = client.app.state.runtime.__dict__  # type: ignore[attr-defined]
+
+    quotes["quotes"] = Mock(quote=Mock(side_effect=NotFoundError("Serviço não encontrado")))
+    assert client.post("/service-orders", json=body, headers=auth).status_code == 404
+
+    quotes["quotes"] = Mock()
+    opened = client.post("/service-orders", json=body, headers=auth)
+    assert opened.status_code == 201, opened.text
+    order = client.get(f"/service-orders/{opened.json()['id']}", headers=auth).json()
+    assert {key: order[key] for key in items} == items
+    quotes["quotes"].quote.assert_called_once_with(["s1"], [ProductLine("p1", 2)])
 
 
 def test_open_rules(client: TestClient, auth: dict[str, str]) -> None:

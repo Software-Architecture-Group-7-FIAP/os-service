@@ -73,6 +73,8 @@ class ServiceOrderModel(Base):
     mechanic_name: Mapped[str | None] = mapped_column(String(120))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    service_ids: Mapped[list[str]] = mapped_column(JSON, server_default="[]")
+    products: Mapped[list[dict[str, str | int]]] = mapped_column(JSON, server_default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_now, onupdate=_now

@@ -1,5 +1,6 @@
 """Repositorios SQLAlchemy: traduzem modelos <-> entidades imutaveis do dominio."""
 
+from dataclasses import asdict
 from datetime import UTC, datetime
 
 from sqlalchemy import case, extract, func, select
@@ -17,6 +18,7 @@ from os_service.adapters.db.models import (
 from os_service.application.ports import ExecutionTime, ServiceOrderQuery
 from os_service.domain.customer import Customer
 from os_service.domain.enums import CustomerStatus, Priority, ServiceOrderStatus, UserRole
+from os_service.domain.saga import ProductLine
 from os_service.domain.service_order import (
     ACTIVE_STATUSES,
     LISTING_ORDER,
@@ -77,6 +79,8 @@ def _order(model: ServiceOrderModel) -> ServiceOrder:
             )
             for h in model.history
         ),
+        service_ids=tuple(model.service_ids),
+        products=tuple(ProductLine(**line) for line in model.products),
     )
 
 
@@ -229,6 +233,8 @@ class SqlServiceOrderRepository:
             priority=order.priority.value,
             mechanic_name=order.mechanic_name,
             history=[_history_row(entry) for entry in order.history],
+            service_ids=list(order.service_ids),
+            products=[asdict(line) for line in order.products],
         )
         self._session.add(model)
         self._session.flush()

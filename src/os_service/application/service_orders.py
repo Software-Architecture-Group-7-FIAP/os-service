@@ -1,6 +1,9 @@
+from collections.abc import Sequence
+
 from os_service.application.ports import (
     CustomerRepository,
     ExecutionTime,
+    QuoteGateway,
     SagaRepository,
     ServiceOrderQuery,
     ServiceOrderRepository,
@@ -8,6 +11,7 @@ from os_service.application.ports import (
 )
 from os_service.domain.enums import Priority, ServiceOrderStatus
 from os_service.domain.exceptions import ConflictError, NotFoundError, ValidationError
+from os_service.domain.saga import ProductLine
 from os_service.domain.service_order import ACTIVE_STATUSES, CLOSED_STATUSES, ServiceOrder
 
 MAX_PAGE_SIZE = 100
@@ -20,11 +24,13 @@ class ServiceOrderService:
         customers: CustomerRepository,
         vehicles: VehicleRepository,
         sagas: SagaRepository,
+        quotes: QuoteGateway,
     ) -> None:
         self._orders = orders
         self._customers = customers
         self._vehicles = vehicles
         self._sagas = sagas
+        self._quotes = quotes
 
     def open(
         self,
@@ -32,7 +38,11 @@ class ServiceOrderService:
         vehicle_id: int,
         priority: Priority = Priority.NORMAL,
         actor: str | None = None,
+        service_ids: Sequence[str] = (),
+        products: Sequence[ProductLine] = (),
     ) -> ServiceOrder:
+        if service_ids or products:
+            self._quotes.quote(service_ids, products)  # item fora do catalogo e erro ja na abertura
         customer = self._customers.get(customer_id)
         if customer is None:
             raise NotFoundError("Cliente não encontrado")
@@ -43,7 +53,8 @@ class ServiceOrderService:
             raise NotFoundError("Veículo não encontrado para este cliente")
         if self._orders.has_active_for_vehicle(vehicle_id):
             raise ConflictError("Veículo já possui ordem de serviço ativa")
-        return self._orders.add(ServiceOrder.open(customer_id, vehicle_id, priority, actor))
+        order = ServiceOrder.open(customer_id, vehicle_id, priority, actor, service_ids, products)
+        return self._orders.add(order)
 
     def get(self, order_id: int) -> ServiceOrder:
         return self._found(self._orders.get(order_id))

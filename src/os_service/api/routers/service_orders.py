@@ -26,7 +26,16 @@ def _out(order: ServiceOrder) -> ServiceOrderOut:
 def open_order(
     body: ServiceOrderCreate, service: ServiceOrders, user: CurrentUser
 ) -> ServiceOrderOut:
-    return _out(service.open(body.customer_id, body.vehicle_id, body.priority, user.username))
+    """Servicos e pecas sao opcionais: ficam guardados para o orcamento, feito no diagnostico."""
+    order = service.open(
+        body.customer_id,
+        body.vehicle_id,
+        body.priority,
+        user.username,
+        body.service_ids,
+        [line.to_domain() for line in body.products],
+    )
+    return _out(order)
 
 
 @router.get("", response_model=ServiceOrderPage)
