@@ -37,6 +37,7 @@ def stock_reserved(saga: Driver) -> None:
     assert saga.receive("StockReserved") == ("Aguardando início", "PREPARING")
 
 
+@given("que o pagamento foi aprovado")
 @when("o pagamento é aprovado")
 def payment_approved(saga: Driver) -> None:
     saga.receive("BudgetPaid")
@@ -57,6 +58,12 @@ def order_queued(saga: Driver) -> None:
 def repair(saga: Driver) -> None:
     assert saga.receive("ExecutionStarted") == ("Em execução", "EXECUTING")
     saga.receive("ExecutionFinished")
+
+
+@when("a oficina inicia o reparo e não consegue concluir")
+def repair_fails(saga: Driver) -> None:
+    assert saga.receive("ExecutionStarted") == ("Em execução", "EXECUTING")
+    assert saga.receive("ExecutionFailed") == ("Em execução", "COMPENSATING")
 
 
 @when("o atendente entrega o veículo")
