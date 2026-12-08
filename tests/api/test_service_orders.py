@@ -1,5 +1,7 @@
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine, update
 
+from os_service.adapters.db.models import ServiceOrderModel
 from tests.api.test_customers_vehicles import OTHER_CPF, _customer, _vehicle
 
 
@@ -96,3 +98,44 @@ def test_list_filters_and_pagination(client: TestClient, auth: dict[str, str]) -
         "/service-orders", params={"include_closed": True, "page": 2, "page_size": 1}, headers=auth
     ).json()
     assert (with_closed["total"], with_closed["items"]) == (1, [])
+
+
+def test_should_list_by_status_then_oldest_first(
+    client: TestClient, auth: dict[str, str], engine: Engine
+) -> None:
+    customer = _customer(client, auth)
+    statuses = [
+        "Entregue",
+        "Recebida",
+        "Em diagnóstico",
+        "Recebida",
+        "Aguardando aprovação",
+        "Aguardando compra",
+        "Em execução",
+        "Aguardando início",
+        "Finalizada",
+        "Em execução",
+    ]
+    for number, status in enumerate(statuses):
+        vehicle = _vehicle(client, auth, customer["id"], plate=f"ABC1D{number:02}")
+        oid = _open(client, auth, customer["id"], vehicle["id"])
+        with engine.begin() as connection:
+            change = update(ServiceOrderModel).where(ServiceOrderModel.id == oid)
+            connection.execute(change.values(status=status))
+
+    def listed(**params: object) -> list[tuple[str, int]]:
+        items = client.get("/service-orders", params=params, headers=auth).json()["items"]
+        return [(item["status"], item["id"]) for item in items]
+
+    open_orders = [
+        ("Em execução", 7),
+        ("Em execução", 10),
+        ("Aguardando início", 8),
+        ("Aguardando compra", 6),
+        ("Aguardando aprovação", 5),
+        ("Em diagnóstico", 3),
+        ("Recebida", 2),
+        ("Recebida", 4),
+    ]
+    assert listed() == open_orders
+    assert listed(include_closed=True) == [*open_orders, ("Finalizada", 9), ("Entregue", 1)]

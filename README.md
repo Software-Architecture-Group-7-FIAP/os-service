@@ -281,7 +281,7 @@ Swagger:
 | POST | `/customers/{id}/documents` | Adicionar CPF ou CNPJ |
 | PATCH | `/customers/{id}/status` | Ativar ou inativar |
 | GET | `/customers/{id}/vehicles` | Veículos do cliente |
-| POST, GET | `/service-orders` | Abrir e listar OS |
+| POST, GET | `/service-orders` | Abrir e listar OS. Ordem: em execução, aguardando aprovação, diagnóstico, recebida; mais antigas primeiro. Finalizadas e entregues só com `include_closed=true` |
 | GET | `/service-orders/{id}` | Detalhe e histórico |
 | GET | `/service-orders/metrics/execution-time` | Quantidade de OS finalizadas e tempo médio de execução |
 | PATCH | `/service-orders/{id}/assign-mechanic`, `/priority`, `/status-override` | Gestão da OS (override bloqueado com saga ativa) |
