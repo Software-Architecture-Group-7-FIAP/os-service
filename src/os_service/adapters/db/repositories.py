@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from sqlalchemy import extract, func, select
+from sqlalchemy import case, extract, func, select
 from sqlalchemy.orm import Session
 
 from os_service import telemetry
@@ -17,7 +17,12 @@ from os_service.adapters.db.models import (
 from os_service.application.ports import ExecutionTime, ServiceOrderQuery
 from os_service.domain.customer import Customer
 from os_service.domain.enums import CustomerStatus, Priority, ServiceOrderStatus, UserRole
-from os_service.domain.service_order import ACTIVE_STATUSES, ServiceOrder, StatusTransition
+from os_service.domain.service_order import (
+    ACTIVE_STATUSES,
+    LISTING_ORDER,
+    ServiceOrder,
+    StatusTransition,
+)
 from os_service.domain.user import User
 from os_service.domain.vehicle import Vehicle
 
@@ -261,15 +266,21 @@ class SqlServiceOrderRepository:
     def list(self, query: ServiceOrderQuery) -> tuple[list[ServiceOrder], int]:
         statuses = [s.value for s in query.statuses]
         where = [ServiceOrderModel.status.in_(statuses)]
+        rank = case(
+            {status.value: position for position, status in enumerate(LISTING_ORDER)},
+            value=ServiceOrderModel.status,
+        )
+        order_by = [rank, ServiceOrderModel.id]
         if query.customer_id is not None:
             where = [*where, ServiceOrderModel.customer_id == query.customer_id]
+            order_by = [ServiceOrderModel.id.desc()]  # o cliente ve a OS mais recente primeiro
         total = self._session.scalar(
             select(func.count()).select_from(ServiceOrderModel).where(*where)
         )
         rows = self._session.scalars(
             select(ServiceOrderModel)
             .where(*where)
-            .order_by(ServiceOrderModel.id.desc())
+            .order_by(*order_by)
             .offset((query.page - 1) * query.page_size)
             .limit(query.page_size)
         )
