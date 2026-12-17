@@ -62,8 +62,20 @@ class VehicleModel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+ACTIVE_ORDER = text("status <> 'Entregue'")
+
+
 class ServiceOrderModel(Base):
     __tablename__ = "service_orders"
+    __table_args__ = (
+        Index(
+            "uq_service_orders_active_vehicle",
+            "vehicle_id",
+            unique=True,
+            postgresql_where=ACTIVE_ORDER,
+            sqlite_where=ACTIVE_ORDER,
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"), index=True)

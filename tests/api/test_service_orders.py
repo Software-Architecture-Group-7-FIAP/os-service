@@ -1,9 +1,11 @@
 from unittest.mock import Mock
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, update
 
 from os_service.adapters.db.models import ServiceOrderModel
+from os_service.adapters.db.repositories import SqlServiceOrderRepository
 from os_service.domain.exceptions import NotFoundError
 from os_service.domain.saga import ProductLine
 from tests.api.test_customers_vehicles import OTHER_CPF, _customer, _vehicle
@@ -163,3 +165,20 @@ def test_should_list_by_status_then_oldest_first(
     ]
     assert listed() == open_orders
     assert listed(include_closed=True) == [*open_orders, ("Finalizada", 9), ("Entregue", 1)]
+
+
+def test_should_return_409_when_concurrent_open_passes_the_active_order_check(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cid, vid = _setup(client, auth)
+    _open(client, auth, cid, vid)
+    # A segunda requisicao leu "nenhuma OS ativa" antes do commit da primeira.
+    monkeypatch.setattr(SqlServiceOrderRepository, "has_active_for_vehicle", lambda *_: False)
+
+    again = client.post(
+        "/service-orders", json={"customer_id": cid, "vehicle_id": vid}, headers=auth
+    )
+
+    assert again.status_code == 409
+    listed = client.get("/service-orders", params={"include_closed": True}, headers=auth).json()
+    assert listed["total"] == 1
