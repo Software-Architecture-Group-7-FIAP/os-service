@@ -5,6 +5,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 
 from sqlalchemy import case, extract, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from os_service import telemetry
@@ -19,6 +20,7 @@ from os_service.adapters.db.models import (
 from os_service.application.ports import ExecutionTime, ServiceOrderQuery
 from os_service.domain.customer import Customer
 from os_service.domain.enums import CustomerStatus, Priority, ServiceOrderStatus, UserRole
+from os_service.domain.exceptions import ConflictError
 from os_service.domain.saga import ProductLine
 from os_service.domain.service_order import (
     ACTIVE_STATUSES,
@@ -243,7 +245,12 @@ class SqlServiceOrderRepository:
             products=[asdict(line) for line in order.products],
         )
         self._session.add(model)
-        self._session.flush()
+        try:
+            self._session.flush()
+        except IntegrityError as error:
+            # Cliente e veiculo ja foram validados: sobra o indice de uma OS ativa por veiculo,
+            # violado por uma abertura simultanea.
+            raise ConflictError("Veículo já possui ordem de serviço ativa") from error
         added = _order(model)
         _report(added, 0)
         self._on_status_change(added)

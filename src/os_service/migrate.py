@@ -69,19 +69,33 @@ def upgrade(engine: Engine) -> None:
 
 
 def ensure_admin(engine: Engine, password: str) -> None:
+    """Cria o admin ou, se a senha do SSM mudou, regrava o hash: a senha antiga deixa de valer."""
+    hasher = BcryptHasher()
     with engine.begin() as conn:
-        exists = conn.scalar(select(UserModel.id).where(UserModel.username == ADMIN_USERNAME))
-        if exists is None:
-            conn.execute(
-                UserModel.__table__.insert().values(
-                    username=ADMIN_USERNAME,
-                    email="admin@oficina.local",
-                    hashed_password=BcryptHasher().hash(password),
-                    role=UserRole.ADMIN.value,
-                    is_active=True,
-                )
+        current = conn.execute(
+            select(UserModel.id, UserModel.hashed_password).where(
+                UserModel.username == ADMIN_USERNAME
             )
-            logger.info("usuario admin criado")
+        ).first()
+        if current is not None:
+            if not hasher.verify(password, current.hashed_password):
+                conn.execute(
+                    UserModel.__table__.update()
+                    .where(UserModel.id == current.id)
+                    .values(hashed_password=hasher.hash(password))
+                )
+                logger.info("senha do admin atualizada")
+            return
+        conn.execute(
+            UserModel.__table__.insert().values(
+                username=ADMIN_USERNAME,
+                email="admin@oficina.local",
+                hashed_password=hasher.hash(password),
+                role=UserRole.ADMIN.value,
+                is_active=True,
+            )
+        )
+        logger.info("usuario admin criado")
 
 
 def run(settings: Settings) -> None:

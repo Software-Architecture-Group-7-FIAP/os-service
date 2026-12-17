@@ -262,7 +262,7 @@ erDiagram
 
 O diagrama mostra as colunas principais. `outbox` guarda os comandos ainda não enviados; `processed_messages`, os eventos já aplicados.
 
-Por que PostgreSQL: cliente, veículo, OS e histórico são relacionados e têm integridade garantida por chaves. A OS, a saga e o outbox mudam na mesma transação. Um índice único parcial impede duas sagas ativas na mesma OS. Por que Aurora Serverless v2: é gerenciado e pausa sem uso.
+Por que PostgreSQL: cliente, veículo, OS e histórico são relacionados e têm integridade garantida por chaves. A OS, a saga e o outbox mudam na mesma transação. Índices únicos parciais impedem duas sagas ativas na mesma OS e duas OS ativas (status diferente de `Entregue`) no mesmo veículo. O segundo vale para aberturas simultâneas, que passariam juntas pela checagem da aplicação, e responde 409. Por que Aurora Serverless v2: é gerenciado e pausa sem uso.
 
 ## Infra (Terraform)
 
@@ -270,7 +270,7 @@ Por que PostgreSQL: cliente, veículo, OS e histórico são relacionados e têm 
 
 - **Aurora PostgreSQL 16 Serverless v2**: 0 a 1 ACU, pausa após 5 min sem conexão (computação a custo zero quando pausado). Um cluster para `hml` e `prod`; cada ambiente tem banco e usuário próprios, criados pelo bootstrap da aplicação.
 - Subnet group nas subnets privadas da plataforma; SG liberando 5432 só para os nós do k3s.
-- Segredos em SSM SecureString (`/auto-shop/os-service/<ambiente>/{db-password,jwt-secret,internal-token,admin-password}` e `db/master-password`), lidos pelos pods via role da EC2. Policy anexada à role do nó permite ler `/auto-shop/os-service/*`, `/auto-shop/platform/gateway-url` e o token interno do execution-service (cotação).
+- Segredos em SSM SecureString (`/auto-shop/os-service/<ambiente>/{db-password,jwt-secret,internal-token,admin-password}` e `db/master-password`), lidos pelos pods via role da EC2. Trocar `admin-password` vale no próximo deploy: a migração regrava o hash do admin quando a senha não confere, e a antiga deixa de valer. Policy anexada à role do nó permite ler `/auto-shop/os-service/*`, `/auto-shop/platform/gateway-url` e o token interno do execution-service (cotação).
 
 - **Mensageria** por ambiente: tópico `auto-shop-events-<ambiente>.fifo`, fila `auto-shop-os-<ambiente>.fifo` e DLQ (retenção de 14 dias, SSE-SQS). O ARN do tópico fica em `/auto-shop/os-service/<ambiente>/events-topic-arn`. Aplicar antes dos outros serviços.
 
