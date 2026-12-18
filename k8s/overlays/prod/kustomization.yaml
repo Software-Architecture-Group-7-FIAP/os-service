@@ -5,10 +5,30 @@ resources:
   - namespace.yaml
   - ../../base
   - ingress.yaml
+# Segredos: so nomes de parametros SSM; a app le com a role da EC2 (IMDS).
 configMapGenerator:
   - name: os-service-config
     literals:
       - UVICORN_ROOT_PATH=/prod/os-service
+      - OS_ENVIRONMENT=prod
+      - NEW_RELIC_APP_NAME=os-service-prod
+      - NEW_RELIC_LICENSE_KEY_PARAMETER=/auto-shop/platform/new-relic-license-key
+      - OS_DB_HOST_PARAMETER=/auto-shop/os-service/db/host
+      - OS_DB_NAME=os_prod
+      - OS_DB_USER=os_prod
+      - OS_DB_PASSWORD_PARAMETER=/auto-shop/os-service/prod/db-password
+      - OS_DB_MASTER_USER=os_admin
+      - OS_DB_MASTER_PASSWORD_PARAMETER=/auto-shop/os-service/db/master-password
+      - OS_JWT_SECRET_PARAMETER=/auto-shop/os-service/prod/jwt-secret
+      - OS_INTERNAL_TOKEN_PARAMETER=/auto-shop/os-service/prod/internal-token
+      - OS_GATEWAY_URL_PARAMETER=/auto-shop/platform/gateway-url
+      - OS_CUSTOMER_ISSUER_PATH=/prod
+      - OS_QUEUE_NAME=auto-shop-os-prod.fifo
+      - OS_BILLING_QUEUE_NAME=auto-shop-billing-prod.fifo
+      - OS_EXECUTION_QUEUE_NAME=auto-shop-execution-prod.fifo
+      - OS_EMAIL_QUEUE_NAME=auto-shop-email-prod.fifo
+      - OS_EXECUTION_INTERNAL_TOKEN_PARAMETER=/auto-shop/execution-service/prod/internal-token
+      - OS_ADMIN_PASSWORD_PARAMETER=/auto-shop/os-service/prod/admin-password
     options:
       labels:
         app.kubernetes.io/name: os-service

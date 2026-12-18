@@ -1,0 +1,60 @@
+# Postgres efemero so para o cluster local (k3d). Na nuvem o banco e o Aurora.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: os-postgres
+  labels:
+    app.kubernetes.io/name: os-postgres
+    app.kubernetes.io/part-of: auto-shop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: os-postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: os-postgres
+        app.kubernetes.io/part-of: auto-shop
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          envFrom:
+            - secretRef:
+                name: os-postgres
+          ports:
+            - name: postgres
+              containerPort: 5432
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "os_local"]
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: os-postgres
+  labels:
+    app.kubernetes.io/name: os-postgres
+    app.kubernetes.io/part-of: auto-shop
+spec:
+  selector:
+    app.kubernetes.io/name: os-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
